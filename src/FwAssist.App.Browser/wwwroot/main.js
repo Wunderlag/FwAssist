@@ -58,6 +58,9 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(e => fail('Offline-Hülle', e));
   if (!state.hadShell) {
     navigator.serviceWorker.ready.then(() => toast('App ist jetzt ohne Netz startbar'));
+  } else {
+    // A newer build has been stored whole and has taken over; this page still runs the old one.
+    navigator.serviceWorker.addEventListener('controllerchange', () => toast('Neue Version geladen. App schließen und neu öffnen.'));
   }
 }
 
@@ -222,6 +225,11 @@ async function report() {
   add('Geöffnet als', standalone ? 'App vom Home-Bildschirm' : 'Seite im Browser');
   add('Netz', navigator.onLine ? 'verbunden' : 'getrennt');
   add('Start', `Laufzeit nach ${state.runtimeMs === null ? '?' : sec(state.runtimeMs)}, App nach ${state.appMs === null ? '?' : sec(state.appMs)}`);
+  // Where a slow start went: until this script ran, until the last file of the runtime had
+  // arrived, and what is left of "Laufzeit" is the browser compiling and .NET starting.
+  const files = performance.getEntriesByType('resource').filter(r => r.name.includes('/_framework/') && r.responseEnd <= started + (state.runtimeMs ?? Infinity));
+  const loaded = files.reduce((latest, r) => Math.max(latest, r.responseEnd), started) - started;
+  add('Start im Einzelnen', `Seite bis Skript ${sec(started)}, ${files.length} Dateien der Laufzeit da nach ${sec(loaded)}, danach Übersetzen und Starten ${state.runtimeMs === null ? '?' : sec(Math.max(0, state.runtimeMs - loaded))}`);
   try { add('Offline-Hülle', await shellStatus()); } catch (e) { add('Offline-Hülle', 'Fehler: ' + e.message); }
   try {
     const persisted = await navigator.storage?.persisted?.();
