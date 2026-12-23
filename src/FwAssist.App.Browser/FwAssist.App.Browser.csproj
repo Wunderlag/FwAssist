@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!-- Spike: FwAssist in the browser, to find out whether the app, its storage and an offline
+       start hold on an iPhone. Not part of FwAssist.sln or FwAssist.Host.slnf, so the build, the
+       lock files and the analyzers of the Android app are untouched. See README.md beside this. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-browser</TargetFramework>
+    <!-- JsonFileStore in AppLogic reads through reflection; the trimmed build needs both lines
+         until it has generated JSON contexts. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <!-- Skia, HarfBuzz and SQLite are linked into the runtime; that needs the wasm-tools workload,
+         and without this line a build without it succeeds and fails at the first drawing. -->
+    <WasmBuildNative>true</WasmBuildNative>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AnalysisMode>None</AnalysisMode>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Browser" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FwAssist.Composition\FwAssist.Composition.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <TrimmerRootAssembly Include="FwAssist.AppLogic" />
+  </ItemGroup>
+</Project>

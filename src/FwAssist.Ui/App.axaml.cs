@@ -34,6 +34,10 @@ public partial class App : Application
                 return new ShellView { DataContext = create() };
             };
         }
+        else if (ApplicationLifetime is ISingleViewApplicationLifetime single && CreateShell is { } make)
+        {
+            single.MainView = new ShellView { DataContext = make() };
+        }
 
         base.OnFrameworkInitializationCompleted();
     }

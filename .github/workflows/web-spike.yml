@@ -1,0 +1,62 @@
+name: Web spike
+
+# Builds the browser spike (src/FwAssist.App.Browser) and puts the static site on the gh-pages
+# branch, for GitHub Pages to serve over https: an iPhone installs a web app only from there.
+# A fork's experiment; it never runs in CodeForFire/FwAssist.
+on:
+  push:
+    branches:
+      - claude/project-thread-8j0z27
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: web-spike
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: publish
+    if: github.repository != 'CodeForFire/FwAssist'
+    runs-on: ubuntu-latest
+    permissions:
+      # Pushes the built site to gh-pages.
+      contents: write
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      # Manifest mode, for the reason ci.yml gives at its Android workload.
+      - name: Install WebAssembly workload
+        run: |
+          dotnet workload config --update-mode manifests
+          dotnet workload install wasm-tools
+
+      - name: Build the site
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY_NAME: ${{ github.event.repository.name }}
+        run: SITE_URL="https://${OWNER,,}.github.io/${REPOSITORY_NAME}/" scripts/web-spike/build.sh
+
+      # One commit without history, so the branch does not grow by a Kartenpaket with every build.
+      - name: Publish to gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        working-directory: out/web-spike/site
+        run: |
+          git init --quiet --initial-branch gh-pages
+          git add --all
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet --message "Web spike of ${GITHUB_SHA}"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git" gh-pages
