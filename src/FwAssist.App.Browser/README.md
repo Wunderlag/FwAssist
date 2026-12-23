@@ -12,7 +12,8 @@ analyzers off and no lock file, and carries no tests.
 
 | File | Job |
 |---|---|
-| `Program.cs` | Wires `HelperServices` by hand, as `MainActivity` does. Settings, the Kartenpakete and the tick are there; location, compass, sound, documents, the QR scanner and the dialler are not. |
+| `Program.cs` | Wires `HelperServices` by hand, as `MainActivity` does. Everything but the documents is there. |
+| `Browser*.cs`, `wwwroot/services.js` | Position, compass, signal, screen wake lock, dialler, links, screen reader and QR scanner over browser APIs. |
 | `LocalStorageSettings.cs` | `IHelperSettings` over `localStorage`, all values under one key so a write of several is all or nothing. |
 | `wwwroot/sw.js` | Fetches every file of the build at install and answers the app from that cache alone. A new build takes over only once it is stored whole. |
 | `wwwroot/main.js` | Copies the site's private storage (OPFS) into .NET's in-memory `/data` before the app starts and copies changes back while it runs; shows the TEST panel with what the browser granted. |
