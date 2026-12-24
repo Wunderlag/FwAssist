@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using FwAssist.Composition;
+using FwAssist.Testing;
 using FwAssist.Ui.Controls;
 using FwAssist.Ui.Views;
 
@@ -222,6 +223,110 @@ public class EdgeBounceTests
 
         EdgeBounce.Advance(page.Scroller, TimeSpan.FromSeconds(2));
         Assert.Equal(0, page.Shown, precision: 3);
+    }
+
+    // A finger drawn from fromY to toY in a tenth of a second and lifted: a swipe.
+    private static void Swipe(Page page, FakeTimeProvider time, double fromY, double toY)
+    {
+        var finger = page.Window.TouchBegin(new Point(200, fromY));
+        for (var step = 1; step <= 10; step++)
+        {
+            time.Advance(TimeSpan.FromMilliseconds(10));
+            page.Window.TouchMove(finger, new Point(200, fromY + ((toY - fromY) * step / 10)));
+        }
+
+        page.Lift(finger, toY);
+    }
+
+    // Found on an iPhone: a fast scroll to the end, and the swipe back that lands while the list
+    // is still coming back from past it, moved the list only as far as the finger went.
+    [AvaloniaFact]
+    public void A_swipe_back_that_lands_while_the_list_comes_back_runs_on_after_the_finger_lifts()
+    {
+        var page = new Page();
+        var time = new FakeTimeProvider();
+        EdgeBounce.SetTime(page.Scroller, time);
+        page.Scroller.Offset = new Vector(0, page.Bottom);
+        PhoneRender.Settle();
+        page.Content.RaiseEvent(new ScrollGestureEventArgs(ScrollGestureEventArgs.GetNextFreeId(), new Vector(0, 20)));
+        EdgeBounce.Advance(page.Scroller, TimeSpan.FromMilliseconds(50));
+        Assert.InRange(page.Shown, 10, 60);
+
+        Swipe(page, time, 200, 400);
+
+        var lifted = page.Scroller.Offset.Y;
+        Assert.Equal(0, page.Shown, precision: 3);
+        Assert.InRange(lifted, page.Bottom - 200, page.Bottom - 100);
+
+        EdgeBounce.Advance(page.Scroller, TimeSpan.FromMilliseconds(100));
+        var soon = page.Scroller.Offset.Y;
+        EdgeBounce.Advance(page.Scroller, TimeSpan.FromSeconds(3));
+
+        Assert.InRange(soon, lifted - 400, lifted - 50);
+        Assert.InRange(page.Scroller.Offset.Y, lifted - 1200, soon - 100);
+    }
+
+    [AvaloniaFact]
+    public void A_swipe_that_began_past_the_end_and_reaches_the_other_end_runs_out_past_it()
+    {
+        var page = new Page();
+        var time = new FakeTimeProvider();
+        EdgeBounce.SetTime(page.Scroller, time);
+        page.Scroller.Offset = new Vector(0, 150);
+        PhoneRender.Settle();
+        page.Content.RaiseEvent(new ScrollGestureEventArgs(ScrollGestureEventArgs.GetNextFreeId(), new Vector(0, -200)));
+        PhoneRender.Settle();
+        page.Content.RaiseEvent(new ScrollGestureEventArgs(ScrollGestureEventArgs.GetNextFreeId(), new Vector(0, -20)));
+        EdgeBounce.Advance(page.Scroller, TimeSpan.FromMilliseconds(50));
+        Assert.InRange(page.Shown, -60, -10);
+
+        // Down the list a little, then the swipe back up to the top, both with the list caught.
+        Swipe(page, time, 400, 250);
+        EdgeBounce.Advance(page.Scroller, TimeSpan.FromMilliseconds(20));
+        Swipe(page, time, 200, 400);
+        EdgeBounce.Advance(page.Scroller, TimeSpan.FromMilliseconds(300));
+
+        Assert.Equal(0, page.Scroller.Offset.Y, precision: 3);
+        Assert.InRange(page.Shown, -80, -1);
+
+        EdgeBounce.Advance(page.Scroller, TimeSpan.FromSeconds(2));
+        Assert.Equal(0, page.Shown, precision: 3);
+    }
+
+    [AvaloniaFact]
+    public void A_finger_that_rests_before_it_lifts_leaves_the_list_where_it_is()
+    {
+        var page = new Page();
+        var time = new FakeTimeProvider();
+        EdgeBounce.SetTime(page.Scroller, time);
+        page.Lift(page.Drag(300, 500), 500);
+        EdgeBounce.Advance(page.Scroller, TimeSpan.FromMilliseconds(50));
+
+        var finger = page.Window.TouchBegin(new Point(200, 500));
+        for (var step = 1; step <= 10; step++)
+        {
+            time.Advance(TimeSpan.FromMilliseconds(10));
+            page.Window.TouchMove(finger, new Point(200, 500 - (step * 30)));
+        }
+
+        time.Advance(TimeSpan.FromMilliseconds(400));
+        page.Lift(finger, 200);
+        var lifted = page.Scroller.Offset.Y;
+        EdgeBounce.Advance(page.Scroller, TimeSpan.FromSeconds(1));
+
+        Assert.InRange(lifted, 50, 300);
+        Assert.Equal(lifted, page.Scroller.Offset.Y, precision: 3);
+    }
+
+    [Fact]
+    public void A_list_let_go_runs_on_about_half_as_far_as_it_moved_in_a_second()
+    {
+        var (distance, velocity) = RubberBand.Coast(1000, TimeSpan.FromSeconds(5));
+        var (first, _) = RubberBand.Coast(1000, TimeSpan.FromMilliseconds(100));
+
+        Assert.InRange(distance, 450, 550);
+        Assert.InRange(first, 80, 100);
+        Assert.True(RubberBand.HasRunOut(velocity));
     }
 
     [AvaloniaFact]

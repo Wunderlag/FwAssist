@@ -12,11 +12,18 @@ internal sealed class EdgeBounceTracker
     // What a finger may wander before a pull from rest counts, as Avalonia's own scroll gesture has it.
     private const double Slop = 10;
 
+    // How far back the finger's way is kept for its speed, in ms, and the fastest swipe taken from it.
+    private const double TrailMs = 100;
+    private const double MaxSwipe = 8000;
+
     // A fling tells how far it would have gone this frame, not how fast it is.
     private const double FramesPerSecond = 60;
 
     private readonly ScrollViewer _scroller;
     private readonly TranslateTransform _shift = new();
+
+    // Where the finger was in the last tenth of a second, for the speed it is let go at.
+    private readonly Queue<(double Ms, double Y)> _trail = new();
 
     private IPointer? _touch;
     private Point _pressed;
@@ -33,6 +40,11 @@ internal sealed class EdgeBounceTracker
     private double _shown;
     private double _velocity;
     private bool _returning;
+
+    // Running on after a swipe that was ours, in dp per second.
+    private bool _coasting;
+    private double _coast;
+    private bool _frames;
     private TimeSpan? _lastFrame;
     private Control? _shifted;
 
@@ -70,12 +82,20 @@ internal sealed class EdgeBounceTracker
         _touch = null;
         _dragging = false;
         _returning = false;
+        _coasting = false;
+        _trail.Clear();
         _pull = 0;
         Show(0);
     }
 
     public void Advance(TimeSpan elapsed)
     {
+        if (_coasting)
+        {
+            RunOn(elapsed);
+            return;
+        }
+
         if (!_returning)
         {
             return;
@@ -105,7 +125,11 @@ internal sealed class EdgeBounceTracker
         _gestureScrolls = false;
         _dragging = false;
 
+        _trail.Clear();
+        Remember(e, _pressed.Y);
+
         // A finger that lands while the content is on its way back holds it where it is.
+        _coasting = false;
         _returning = false;
         _velocity = 0;
         _pull = RubberBand.Pull(_shown, _scroller.Viewport.Height);
@@ -125,6 +149,7 @@ internal sealed class EdgeBounceTracker
         var position = e.GetPosition(_scroller);
         var moved = _lastY - position.Y;
         _lastY = position.Y;
+        Remember(e, position.Y);
 
         if (_dragging)
         {
@@ -161,7 +186,8 @@ internal sealed class EdgeBounceTracker
     {
         if (ReferenceEquals(e.Pointer, _touch))
         {
-            LetGo();
+            // Avalonia's gesture lets a list run on by itself. A swipe that was ours has to be finished here.
+            LetGo(_dragging ? Speed(e) : 0);
         }
     }
 
@@ -288,25 +314,86 @@ internal sealed class EdgeBounceTracker
     private void ScrollTo(double y) =>
         _scroller.SetCurrentValue(ScrollViewer.OffsetProperty, _scroller.Offset.WithY(Math.Clamp(y, 0, MaxOffset)));
 
-    private void LetGo()
+    private void LetGo(double velocity = 0)
     {
         _touch = null;
         _dragging = false;
         _gestureScrolls = false;
         _pull = 0;
+        _trail.Clear();
         if (IsShown)
         {
             Return(0);
+        }
+        else if (Scrolls && !RubberBand.HasRunOut(velocity))
+        {
+            _coasting = true;
+            _coast = Math.Clamp(velocity, -MaxSwipe, MaxSwipe);
+            Animate();
+        }
+    }
+
+    private double Now(PointerEventArgs e) =>
+        EdgeBounce.GetTime(_scroller) is { } time
+            ? time.GetTimestamp() * 1000.0 / time.TimestampFrequency
+            : e.Timestamp;
+
+    private void Remember(PointerEventArgs e, double y)
+    {
+        var now = Now(e);
+        _trail.Enqueue((now, y));
+        while (_trail.Count > 1 && now - _trail.Peek().Ms > TrailMs)
+        {
+            _trail.Dequeue();
+        }
+    }
+
+    // The speed of the list under the finger as it leaves, in dp per second. A finger that rested
+    // before it left gives none.
+    private double Speed(PointerEventArgs e)
+    {
+        if (_trail.Count < 2)
+        {
+            return 0;
+        }
+
+        var (lastMs, lastY) = _trail.Last();
+        var (firstMs, firstY) = _trail.Peek();
+        var span = lastMs - firstMs;
+        return Now(e) - lastMs > TrailMs || span < 1 ? 0 : (firstY - lastY) * 1000 / span;
+    }
+
+    private void RunOn(TimeSpan elapsed)
+    {
+        (var distance, _coast) = RubberBand.Coast(_coast, elapsed);
+        var wanted = _scroller.Offset.Y + distance;
+        var offset = Math.Clamp(wanted, 0, MaxOffset);
+        ScrollTo(offset);
+        if (Math.Abs(wanted - offset) > 0.01)
+        {
+            // It has reached the end with speed left: that runs out past it.
+            _coasting = false;
+            Return(Math.Clamp(_coast, -RubberBand.MaxFling, RubberBand.MaxFling));
+        }
+        else if (RubberBand.HasRunOut(_coast))
+        {
+            _coasting = false;
         }
     }
 
     private void Return(double velocity)
     {
         _velocity = velocity;
+        _returning = true;
+        Animate();
+    }
+
+    private void Animate()
+    {
         _lastFrame = null;
-        if (!_returning)
+        if (!_frames)
         {
-            _returning = true;
+            _frames = true;
             RequestFrame();
         }
     }
@@ -320,7 +407,9 @@ internal sealed class EdgeBounceTracker
         else
         {
             // Off the screen there is no frame to come back in.
+            _frames = false;
             _returning = false;
+            _coasting = false;
             _velocity = 0;
             Show(0);
         }
@@ -328,18 +417,16 @@ internal sealed class EdgeBounceTracker
 
     private void OnFrame(TimeSpan now)
     {
-        if (!_returning)
+        if (!_returning && !_coasting)
         {
+            _frames = false;
             return;
         }
 
         // Time comes from the frame's clock: a frame that is late moves the content further.
         Advance(_lastFrame is { } last ? now - last : TimeSpan.Zero);
         _lastFrame = now;
-        if (_returning)
-        {
-            RequestFrame();
-        }
+        RequestFrame();
     }
 
     private void Show(double shown)

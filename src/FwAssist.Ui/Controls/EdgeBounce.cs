@@ -6,7 +6,8 @@ namespace FwAssist.Ui.Controls;
 /// <summary>
 /// Lets a list that scrolls up and down be pulled past its top or bottom with a finger, following
 /// less the further it is pulled, and brings it back when let go: the way a list ends on an
-/// iPhone. A fling that reaches the end runs out the same way. The theme switches it on for every
+/// iPhone. A fling that reaches the end runs out the same way, and a swipe that began past the
+/// end runs on like any other. The theme switches it on for every
 /// <see cref="ScrollViewer"/> of a shell with the class <c>edge-bounce</c>, and off again where
 /// animations are removed.
 /// <para>
@@ -19,6 +20,13 @@ public static class EdgeBounce
 {
     public static readonly AttachedProperty<bool> IsEnabledProperty =
         AvaloniaProperty.RegisterAttached<ScrollViewer, bool>("IsEnabled", typeof(EdgeBounce));
+
+    /// <summary>
+    /// The clock a swipe's speed is taken from. Without one it is the time each move of the finger
+    /// carries, which is the better one; a test sets its own.
+    /// </summary>
+    public static readonly AttachedProperty<TimeProvider?> TimeProperty =
+        AvaloniaProperty.RegisterAttached<ScrollViewer, TimeProvider?>("Time", typeof(EdgeBounce));
 
     private static readonly AttachedProperty<EdgeBounceTracker?> TrackerProperty =
         AvaloniaProperty.RegisterAttached<ScrollViewer, EdgeBounceTracker?>("Tracker", typeof(EdgeBounce));
@@ -40,6 +48,18 @@ public static class EdgeBounce
         scroller.SetValue(IsEnabledProperty, value);
     }
 
+    public static TimeProvider? GetTime(ScrollViewer scroller)
+    {
+        ArgumentNullException.ThrowIfNull(scroller);
+        return scroller.GetValue(TimeProperty);
+    }
+
+    public static void SetTime(ScrollViewer scroller, TimeProvider? value)
+    {
+        ArgumentNullException.ThrowIfNull(scroller);
+        scroller.SetValue(TimeProperty, value);
+    }
+
     /// <summary>
     /// How far the content of <paramref name="scroller"/> stands past its end right now, in dp:
     /// below zero past the top, above zero past the bottom.
@@ -51,8 +71,8 @@ public static class EdgeBounce
     }
 
     /// <summary>
-    /// Moves the content of <paramref name="scroller"/> on its way back by
-    /// <paramref name="elapsed"/>. The frame clock does this; a test does it by hand.
+    /// Moves the content of <paramref name="scroller"/> on by <paramref name="elapsed"/>, on its
+    /// way back or running on after a swipe. The frame clock does this; a test does it by hand.
     /// </summary>
     public static void Advance(ScrollViewer scroller, TimeSpan elapsed)
     {

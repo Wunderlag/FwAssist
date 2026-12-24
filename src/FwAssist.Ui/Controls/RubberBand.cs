@@ -1,3 +1,5 @@
+using Avalonia.Input.GestureRecognizers;
+
 namespace FwAssist.Ui.Controls;
 
 /// <summary>
@@ -56,6 +58,21 @@ public static class RubberBand
         var drive = velocity + (Stiffness * shown);
         return ((shown + (drive * t)) * decay, (velocity - (Stiffness * drive * t)) * decay);
     }
+
+    /// <summary>
+    /// How far a list let go at <paramref name="velocity"/> dp per second runs on in
+    /// <paramref name="elapsed"/>, and how fast it still is then. It slows the way Avalonia's own
+    /// scroll gesture does, so a swipe this class has to finish runs out like any other.
+    /// </summary>
+    public static (double Distance, double Velocity) Coast(double velocity, TimeSpan elapsed)
+    {
+        var t = Math.Max(0, elapsed.TotalSeconds);
+        var left = Math.Pow(ScrollGestureRecognizer.InertialResistance, t);
+        return (velocity * (left - 1) / Math.Log(ScrollGestureRecognizer.InertialResistance), velocity * left);
+    }
+
+    /// <summary>Whether a list running on has become too slow to see.</summary>
+    public static bool HasRunOut(double velocity) => Math.Abs(velocity) < 5;
 
     /// <summary>Whether the spring has come close enough to rest to stop drawing it.</summary>
     public static bool IsAtRest(double shown, double velocity) => Math.Abs(shown) < 0.5 && Math.Abs(velocity) < 10;
