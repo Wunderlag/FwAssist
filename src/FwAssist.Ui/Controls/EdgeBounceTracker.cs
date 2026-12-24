@@ -117,7 +117,7 @@ internal sealed class EdgeBounceTracker
 
     private void OnMoved(object? sender, PointerEventArgs e)
     {
-        if (e.Pointer != _touch)
+        if (!ReferenceEquals(e.Pointer, _touch))
         {
             return;
         }
@@ -159,7 +159,7 @@ internal sealed class EdgeBounceTracker
 
     private void OnReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (e.Pointer == _touch)
+        if (ReferenceEquals(e.Pointer, _touch))
         {
             LetGo();
         }
@@ -168,7 +168,7 @@ internal sealed class EdgeBounceTracker
     private void OnCaptureLost(object? sender, PointerCaptureLostEventArgs e)
     {
         // Only once the finger was ours: Avalonia's gesture takes it from a button by the same event.
-        if (e.Pointer == _touch && _dragging)
+        if (ReferenceEquals(e.Pointer, _touch) && _dragging)
         {
             LetGo();
         }
