@@ -23,7 +23,9 @@ public static class EdgeBounce
 
     /// <summary>
     /// The clock a swipe's speed is taken from. Without one it is the time each move of the finger
-    /// carries, which is the better one; a test sets its own.
+    /// carries, which is the better one, and the list moves with the frames of the screen. A test
+    /// sets its own, and then nothing moves until it calls <see cref="Advance"/>: the frames of a
+    /// test run come when the machine has time for them.
     /// </summary>
     public static readonly AttachedProperty<TimeProvider?> TimeProperty =
         AvaloniaProperty.RegisterAttached<ScrollViewer, TimeProvider?>("Time", typeof(EdgeBounce));

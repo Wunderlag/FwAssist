@@ -400,7 +400,12 @@ internal sealed class EdgeBounceTracker
 
     private void RequestFrame()
     {
-        if (TopLevel.GetTopLevel(_scroller) is { } top)
+        if (EdgeBounce.GetTime(_scroller) is not null)
+        {
+            // Whoever set the clock moves the list on, with EdgeBounce.Advance.
+            _frames = false;
+        }
+        else if (TopLevel.GetTopLevel(_scroller) is { } top)
         {
             top.RequestAnimationFrame(OnFrame);
         }

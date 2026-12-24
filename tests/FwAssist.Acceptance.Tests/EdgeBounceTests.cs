@@ -28,10 +28,16 @@ public class EdgeBounceTests
             Content = new StackPanel { Children = { Button, new Border { Height = 2000 } } };
             Scroller = new ScrollViewer { Content = Content };
             EdgeBounce.SetIsEnabled(Scroller, true);
+
+            // With a clock of its own the list moves only when a test says so, not with the frames
+            // of a machine that is busy with other tests.
+            EdgeBounce.SetTime(Scroller, Time);
             Window = new Window { Content = Scroller, Width = 400, Height = Height };
             Window.Show();
             PhoneRender.Settle();
         }
+
+        public FakeTimeProvider Time { get; } = new();
 
         public Window Window { get; }
 
@@ -175,10 +181,9 @@ public class EdgeBounceTests
         var page = new Page();
         page.Lift(page.Drag(300, 500), 500);
         EdgeBounce.Advance(page.Scroller, TimeSpan.FromMilliseconds(50));
-
-        // Read after the finger is down: a frame of the real clock may have come before it.
-        var finger = page.Window.TouchBegin(new Point(200, 300));
         var caught = page.Shown;
+
+        var finger = page.Window.TouchBegin(new Point(200, 300));
         EdgeBounce.Advance(page.Scroller, TimeSpan.FromSeconds(1));
 
         Assert.InRange(caught, -150, -5);
@@ -244,8 +249,7 @@ public class EdgeBounceTests
     public void A_swipe_back_that_lands_while_the_list_comes_back_runs_on_after_the_finger_lifts()
     {
         var page = new Page();
-        var time = new FakeTimeProvider();
-        EdgeBounce.SetTime(page.Scroller, time);
+        var time = page.Time;
         page.Scroller.Offset = new Vector(0, page.Bottom);
         PhoneRender.Settle();
         page.Content.RaiseEvent(new ScrollGestureEventArgs(ScrollGestureEventArgs.GetNextFreeId(), new Vector(0, 20)));
@@ -270,8 +274,7 @@ public class EdgeBounceTests
     public void A_swipe_that_began_past_the_end_and_reaches_the_other_end_runs_out_past_it()
     {
         var page = new Page();
-        var time = new FakeTimeProvider();
-        EdgeBounce.SetTime(page.Scroller, time);
+        var time = page.Time;
         page.Scroller.Offset = new Vector(0, 150);
         PhoneRender.Settle();
         page.Content.RaiseEvent(new ScrollGestureEventArgs(ScrollGestureEventArgs.GetNextFreeId(), new Vector(0, -200)));
@@ -297,8 +300,7 @@ public class EdgeBounceTests
     public void A_finger_that_rests_before_it_lifts_leaves_the_list_where_it_is()
     {
         var page = new Page();
-        var time = new FakeTimeProvider();
-        EdgeBounce.SetTime(page.Scroller, time);
+        var time = page.Time;
         page.Lift(page.Drag(300, 500), 500);
         EdgeBounce.Advance(page.Scroller, TimeSpan.FromMilliseconds(50));
 
