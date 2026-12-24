@@ -57,6 +57,9 @@ CompositionRoot.RegisterViews(FwAssist.Ui.App.Views);
 // The web app is for the iPhone, where a list gives when pulled past its end.
 FwAssist.Ui.App.BounceAtListEnds = true;
 
+// And where a swipe from the left edge goes back. An installed web app has no other Back.
+FwAssist.Ui.App.SwipeBackFromTheEdge = true;
+
 // A browser hands the app no system fonts, so a character the font of a text lacks would be drawn
 // as an empty box: Oswald and Barlow have no ✕, → or ₂. JetBrains Mono, which the app brings along
 // anyway, has them all and stands in; FontCoverageTests holds every character of the UI to that.

@@ -69,5 +69,7 @@
 
   <BoxShadows x:Key="PanelShadow">0 8 28 -8 #99000000</BoxShadows>
   <BoxShadows x:Key="OverlayShadow">0 24 60 -12 #CC000000</BoxShadows>
+  <!-- To the left of a page that a swipe moves aside, over the page below it. -->
+  <BoxShadows x:Key="PageEdgeShadow">-6 0 20 0 #66000000</BoxShadows>
 
 </ResourceDictionary>

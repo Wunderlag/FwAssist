@@ -545,6 +545,20 @@ export function setInputMode(mode) {
   applyInputMode();
 }
 
+// ---- Back: the swipe from the left edge ----
+//
+// The app has its own (BackSwipe in FwAssist.Ui): the page follows the finger. iOS has one too,
+// at the same edge, in Safari and in a web app on the home screen: it slides the whole page
+// away and goes back in the history, which Avalonia takes for a Back as well. A touch whose
+// default is prevented as it lands never becomes that swipe. Only at the edge and only over the
+// app: the pages laid over it, such as STATUS, scroll by that default. Pointer events, which are
+// what the app reads, come all the same.
+const BACK_EDGE = 24;
+
+document.addEventListener('touchstart', event => {
+  if (event.touches.length === 1 && event.touches[0].clientX <= BACK_EDGE && event.target.closest?.('#out')) event.preventDefault();
+}, { capture: true, passive: false });
+
 // ---- Document viewer: an overlay over the app ----
 
 let viewer = null;

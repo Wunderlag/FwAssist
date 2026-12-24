@@ -923,6 +923,8 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
         ZeigtQuellen = false;
     }
 
+    public bool CanGoBack => HasPfeil || ZeigtQuellen || HasSelected;
+
     /// <summary>
     /// Back ends the Richtungspfeil, which covers the card, then closes the map's sources, then the
     /// card (#261).

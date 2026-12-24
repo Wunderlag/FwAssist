@@ -378,4 +378,56 @@ public class ShellViewModelTests
         Assert.Equal(1, _stoppuhr.Created);
         Assert.IsType<TestModule.Page>(shell.Current);
     }
+
+    // A Back that follows the finger shows where it leads before it happens.
+    [Fact]
+    public void The_page_back_would_show_is_the_overview_for_a_helper_opened_there()
+    {
+        var shell = Shell();
+        Assert.Null(shell.BackPage);
+
+        shell.Open("stoppuhr");
+
+        Assert.Same(shell.Home, shell.BackPage);
+        Assert.False(shell.BackStaysOnPage);
+    }
+
+    [Fact]
+    public void Back_shows_no_other_page_while_the_helper_has_something_open_to_close()
+    {
+        var shell = Shell();
+        shell.Open("stoppuhr");
+        var page = Assert.IsType<TestModule.Page>(shell.Current);
+
+        page.HasSomethingOpen = true;
+
+        Assert.True(shell.BackStaysOnPage);
+        Assert.Null(shell.BackPage);
+        Assert.True(shell.HandleSystemBack());
+        Assert.False(shell.BackStaysOnPage);
+        Assert.Same(shell.Home, shell.BackPage);
+    }
+
+    [Fact]
+    public void Back_shows_no_other_page_for_a_helper_opened_by_its_own_icon()
+    {
+        var shell = Shell();
+
+        shell.OpenFromLauncher("stoppuhr");
+
+        Assert.Null(shell.BackPage);
+    }
+
+    [Fact]
+    public void From_the_kartenpakete_the_page_back_would_show_is_the_helper_that_led_there()
+    {
+        var shell = Shell();
+        shell.Open("stoppuhr");
+        var page = shell.Current;
+
+        Assert.IsType<Action>(_stoppuhr.Services?.OpenMapPacks)();
+
+        Assert.Same(page, shell.BackPage);
+        Assert.Equal(1, Assert.IsType<TestModule.Page>(page).Entered);
+    }
 }
