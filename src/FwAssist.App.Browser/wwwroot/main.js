@@ -20,6 +20,10 @@ const state = {
   restoredBytes: 0,
   restoreMs: null,
   dropped: [],
+  keptBytes: 0,
+  adopted: false,
+  migrated: false,
+  listsDamaged: 0,
   runtimeMs: null,
   appMs: null,
   persisted: null,
@@ -32,9 +36,14 @@ const $ = id => document.getElementById(id);
 const mb = bytes => (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB';
 const sec = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
 
-function fail(what, error) {
+// Something went wrong that the app can go on without: kept for the report, not shown at the start.
+function note(what, error) {
   const text = `${what}: ${error?.stack || error?.message || error}`;
   if (state.errors.length < 20) state.errors.push(text);
+}
+
+function fail(what, error) {
+  note(what, error);
   if ($('boot').style.display !== 'none') {
     $('boot-status').textContent = 'Start fehlgeschlagen. Bitte den Text unten melden.';
     $('boot-error').textContent = state.errors.join('\n\n');
@@ -79,6 +88,19 @@ async function shellStatus() {
 }
 
 // ---- The data: /data in memory, copied from and to OPFS ----
+//
+// Two lists of the stored files are kept and written in turn, each with a number that counts up.
+// A write cut off half-way damages one of them at most, and the other still names every file.
+// Each file is listed with its size and, where it is read back into memory, its SHA-256.
+//
+// A Wehr's documents are "cold": up to a gigabyte that must not fill the page's memory. Once a
+// document is stored, its copy under /data is cut to an empty file of the same name, which is all
+// the app needs to know that it has it; the viewer reads the stored copy (services.js).
+
+const LISTS = ['manifest-a.json', 'manifest-b.json'];
+const isCold = path => path.startsWith('documents/') && !path.endsWith('.json');
+// What the app is still writing: its downloads and staging folders, and files before their rename.
+const isUnfinished = name => name.startsWith('.') || name.endsWith('.tmp');
 
 const worker = new Worker('opfs-worker.js');
 const waiting = new Map();
@@ -86,9 +108,9 @@ let nextId = 1;
 worker.onmessage = ({ data }) => {
   const { resolve, reject } = waiting.get(data.id);
   waiting.delete(data.id);
-  if (data.error) reject(new Error(data.error)); else resolve();
+  if (data.error) reject(new Error(data.error)); else resolve(data);
 };
-worker.onerror = e => fail('Speicher', e.message);
+worker.onerror = e => note('Speicher', e.message);
 
 function store(message, transfer = []) {
   return new Promise((resolve, reject) => {
@@ -99,7 +121,11 @@ function store(message, transfer = []) {
 }
 
 let FS;
-let saved = new Map(); // path under /data -> { size, stamp }
+let saved = new Map(); // path under /data -> { size, sha, stamp, cold }
+let listNumber = 0;
+
+const hex = buffer => [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, '0')).join('');
+const sha256 = async buffer => hex(await crypto.subtle.digest('SHA-256', buffer));
 
 function makeFolders(path) {
   let at = '';
@@ -124,29 +150,94 @@ async function listStored(dir, prefix, out) {
   return out;
 }
 
+// The newer of the two lists that can be read; null when neither can.
+async function readList(root) {
+  let best = null;
+  let damaged = 0;
+  let found = 0;
+  for (const name of LISTS) {
+    let text;
+    try {
+      text = await (await fileAt(root, name)).text();
+    } catch (e) {
+      if (e.name !== 'NotFoundError') damaged++;
+      continue;
+    }
+
+    found++;
+    try {
+      const list = JSON.parse(text);
+      if (typeof list.number !== 'number' || typeof list.files !== 'object' || list.files === null) throw new Error('unvollständig');
+      if (!best || list.number > best.number) best = list;
+    } catch {
+      damaged++;
+    }
+  }
+
+  state.listsDamaged = damaged;
+  return { list: best, found };
+}
+
 async function restore() {
   const begun = performance.now();
   try { FS.mkdir(DATA); } catch { /* exists */ }
   let root;
-  let listed = {};
+  let files;
+  let listed = null;
   try {
     root = await (await navigator.storage.getDirectory()).getDirectoryHandle(STORE, { create: true });
-    listed = JSON.parse(await (await fileAt(root, 'manifest.json')).text()).files ?? {};
+    files = await root.getDirectoryHandle('files', { create: true });
+    const { list } = await readList(root);
+    if (list) {
+      listNumber = list.number;
+      listed = list.files;
+    } else {
+      // The first builds kept one list, of sizes only; it is replaced by the two at the next write.
+      try {
+        const first = JSON.parse(await (await fileAt(root, 'manifest.json')).text()).files;
+        listed = Object.fromEntries(Object.entries(first).map(([path, size]) => [path, { size, sha: null }]));
+        state.migrated = true;
+      } catch { /* none, or not readable: handled below */ }
+    }
   } catch (e) {
-    if (e.name !== 'NotFoundError') fail('Gespeicherte Daten lesen', e);
+    note('Gespeicherte Daten lesen', e);
   }
 
-  for (const [path, size] of Object.entries(listed)) {
+  let onDevice = [];
+  if (files) {
+    try { onDevice = await listStored(files, '', []); } catch (e) { note('Gespeicherte Daten lesen', e); }
+  }
+
+  // Neither list can be read, yet files are there: they are taken as they are instead of thrown
+  // away. Without a network they could not be fetched again, and each is checked again where it
+  // is used: a Kartenpaket against its own pack.json, a document against its Wehr's index.
+  if (!listed && onDevice.length > 0) {
+    state.adopted = true;
+    listed = Object.fromEntries(onDevice.map(path => [path, null]));
+  }
+
+  for (const [path, entry] of Object.entries(listed ?? {})) {
     try {
       const file = await fileAt(root, 'files/' + path);
-      if (file.size !== size) throw new Error(`${file.size} statt ${size} Bytes`);
+      if (entry && file.size !== entry.size) throw new Error(`${file.size} statt ${entry.size} Bytes`);
       const target = `${DATA}/${path}`;
       makeFolders(target);
-      FS.writeFile(target, new Uint8Array(await file.arrayBuffer()));
-      const stat = FS.stat(target);
-      saved.set(path, { size, stamp: +stat.mtime });
+      const cold = isCold(path);
+      let sha = entry?.sha ?? null;
+      if (cold) {
+        FS.writeFile(target, new Uint8Array(0));
+      } else {
+        const buffer = await file.arrayBuffer();
+        const found = await sha256(buffer);
+        if (sha && sha !== found) throw new Error('Prüfsumme stimmt nicht');
+        sha = found;
+        FS.writeFile(target, new Uint8Array(buffer));
+        state.restoredBytes += file.size;
+      }
+
+      saved.set(path, { size: file.size, sha, stamp: +FS.stat(target).mtime, cold });
       state.restoredFiles++;
-      state.restoredBytes += size;
+      state.keptBytes += file.size;
     } catch (e) {
       state.dropped.push(`${path} (${e.message})`);
     }
@@ -154,23 +245,25 @@ async function restore() {
 
   state.restoreMs = performance.now() - begun;
 
-  // What a copy that was cut off left behind is not on the list; it only takes up room.
-  if (root) {
-    try {
-      const files = await root.getDirectoryHandle('files', { create: true });
-      for (const path of await listStored(files, '', [])) {
-        if (!(path in listed)) await store({ op: 'remove', path: 'files/' + path });
-      }
-    } catch (e) {
-      fail('Speicher aufräumen', e);
-    }
+  // What a copy that was cut off left behind is not on the list; it only takes up room. A file that
+  // failed its check goes too: kept, it would fail again at every start and never be loaded anew.
+  for (const path of onDevice) {
+    if (!saved.has(path)) await store({ op: 'remove', path: 'files/' + path }).catch(e => note('Speicher aufräumen', e));
   }
+
+  // Both lists are written anew wherever one was missing or unreadable, so the next damage
+  // meets two good ones again.
+  if (state.dropped.length > 0 || state.adopted || state.migrated || state.listsDamaged > 0) {
+    await writeList().then(writeList).catch(e => note('Sichern auf dem Gerät', e));
+    if (state.migrated) await store({ op: 'remove', path: 'manifest.json' }).catch(() => {});
+  }
+
+  if (state.dropped.length > 0 || state.adopted) toast('Gespeicherte Daten waren beschädigt. Siehe STATUS.');
 }
 
-// Names with a leading dot are the app's downloads and staging folders: not yet checked, so not kept.
 function walk(folder, prefix, out) {
   for (const name of FS.readdir(folder)) {
-    if (name.startsWith('.')) continue;
+    if (name === '.' || name === '..' || isUnfinished(name)) continue;
     const path = `${folder}/${name}`;
     const stat = FS.stat(path);
     if (FS.isDir(stat.mode)) walk(path, prefix + name + '/', out);
@@ -179,12 +272,21 @@ function walk(folder, prefix, out) {
   return out;
 }
 
+async function writeList() {
+  listNumber++;
+  const list = { number: listNumber, files: Object.fromEntries([...saved].map(([path, f]) => [path, { size: f.size, sha: f.sha }])) };
+  const buffer = new TextEncoder().encode(JSON.stringify(list)).buffer;
+  await store({ op: 'write', path: LISTS[listNumber % LISTS.length], buffer }, [buffer]);
+}
+
 async function save() {
-  if (state.saving) return;
+  if (state.saving || !FS) return;
   const now = walk(DATA, '', new Map());
+  // A cold file is known by its time alone: its copy here is empty, and the app writes a new
+  // version of a document under a new name.
   const changed = [...now].filter(([path, f]) => {
     const old = saved.get(path);
-    return !old || old.size !== f.size || old.stamp !== f.stamp;
+    return !old || old.stamp !== f.stamp || (!old.cold && old.size !== f.size);
   });
   const removed = [...saved.keys()].filter(path => !now.has(path));
   if (changed.length === 0 && removed.length === 0) return;
@@ -192,27 +294,47 @@ async function save() {
   state.saving = true;
   try {
     let bytes = 0;
-    for (const [path] of changed) {
-      const data = FS.readFile(`${DATA}/${path}`);
+    for (const [path, f] of changed) {
+      const target = `${DATA}/${path}`;
+      const data = FS.readFile(target);
       const buffer = data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
       bytes += data.byteLength;
-      await store({ op: 'write', path: 'files/' + path, buffer }, [buffer]);
-    }
-    for (const path of removed) await store({ op: 'remove', path: 'files/' + path });
+      const cold = isCold(path);
+      const { sha } = await store({ op: 'write', path: 'files/' + path, buffer }, [buffer]);
+      let stamp = f.stamp;
+      if (cold) {
+        FS.truncate(target, 0);
+        stamp = +FS.stat(target).mtime;
+      }
 
-    const list = JSON.stringify({ files: Object.fromEntries([...now].map(([path, f]) => [path, f.size])) });
-    const buffer = new TextEncoder().encode(list).buffer;
-    await store({ op: 'write', path: 'manifest.json', buffer }, [buffer]);
-    saved = now;
+      saved.set(path, { size: f.size, sha, stamp, cold });
+    }
+
+    for (const path of removed) {
+      await store({ op: 'remove', path: 'files/' + path });
+      saved.delete(path);
+    }
+
+    await writeList();
     state.savedAt = new Date();
     toast(changed.length > 0 ? `Auf dem Gerät gesichert (${mb(bytes)})` : 'Auf dem Gerät gelöscht');
   } catch (e) {
-    fail('Sichern auf dem Gerät', e);
-    toast('Sichern fehlgeschlagen, siehe TEST');
+    note('Sichern auf dem Gerät', e);
+    toast('Sichern fehlgeschlagen. Siehe STATUS.');
   } finally {
     state.saving = false;
   }
 }
+
+// For the document viewer in services.js: a file that is not stored yet is read from memory.
+globalThis.fwassistData = {
+  store: STORE,
+  read(path) {
+    const entry = saved.get(path);
+    if (entry?.cold || !FS) return null;
+    try { return FS.readFile(`${DATA}/${path}`); } catch { return null; }
+  },
+};
 
 // ---- Diagnose: what Safari gave this site, readable without a Mac ----
 
@@ -239,8 +361,10 @@ async function report() {
   } catch (e) {
     add('Speicher', 'Fehler: ' + e.message);
   }
-  add('Beim Start zurückgeholt', `${state.restoredFiles} Dateien, ${mb(state.restoredBytes)}, in ${state.restoreMs === null ? '?' : sec(state.restoreMs)}`);
+  add('Beim Start zurückgeholt', `${state.restoredFiles} Dateien, ${mb(state.keptBytes)}, davon ${mb(state.restoredBytes)} geprüft in den Arbeitsspeicher, in ${state.restoreMs === null ? '?' : sec(state.restoreMs)}`);
   if (state.dropped.length > 0) add('Verworfen (beschädigt)', state.dropped.join(', '));
+  if (state.adopted) add('Dateiliste', 'beide Listen unlesbar, vorhandene Dateien übernommen');
+  else if (state.listsDamaged > 0) add('Dateiliste', `${state.listsDamaged} von 2 unlesbar, die andere benutzt`);
   let total = 0;
   for (const f of saved.values()) total += f.size;
   add('Gesichert', `${saved.size} Dateien, ${mb(total)}${state.savedAt ? ', zuletzt ' + state.savedAt.toLocaleTimeString('de-DE') : ''}${state.saving ? ' (läuft gerade)' : ''}`);
@@ -255,11 +379,123 @@ async function report() {
   return lines.join('\n');
 }
 
-$('diag-open').addEventListener('click', async () => {
+// ---- STATUS: is this phone ready for an Einsatz without a network? ----
+
+function readJson(path) {
+  try { return JSON.parse(FS.readFile(`${DATA}/${path}`, { encoding: 'utf8' })); } catch { return null; }
+}
+
+function folders(path) {
+  try {
+    return FS.readdir(`${DATA}/${path}`).filter(n => !n.startsWith('.') && FS.isDir(FS.stat(`${DATA}/${path}/${n}`).mode));
+  } catch {
+    return [];
+  }
+}
+
+const sizeUnder = prefix => [...saved].reduce((sum, [path, f]) => path.startsWith(prefix) ? sum + f.size : sum, 0);
+
+// Each line: 'ok', 'hint' (works, but worth knowing) or 'bad' (not ready), a title and what to do.
+async function readiness() {
+  const lines = [];
+  const add = (level, title, detail) => lines.push({ level, title, detail });
+
+  let shell = null;
+  try {
+    const expected = await fetch('precache.json').then(r => r.json()).then(j => Object.keys(j.files).length);
+    const names = await caches.keys();
+    const name = names.find(n => n === 'fwassist-shell-' + BUILD);
+    const stored = name ? (await (await caches.open(name)).keys()).length : 0;
+    shell = { expected, stored, controlled: !!navigator.serviceWorker?.controller };
+  } catch { /* no list, no cache: not installed */ }
+  if (shell && shell.controlled && shell.stored >= shell.expected) {
+    add('ok', 'App ist vollständig auf dem Gerät', `Version ${BUILD}, ${shell.stored} Dateien. Sie startet ohne Netz.`);
+  } else if (shell && shell.stored >= shell.expected) {
+    add('hint', 'App ist geladen, aber noch nicht aktiv', 'App einmal schließen und neu öffnen, dann startet sie ohne Netz.');
+  } else {
+    add('bad', 'App ist nicht vollständig auf dem Gerät', 'Mit Netz öffnen und warten, bis „App ist jetzt ohne Netz startbar“ erscheint.');
+  }
+
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (standalone) add('ok', 'Vom Home-Bildschirm geöffnet', 'So behält das Telefon die Daten am zuverlässigsten.');
+  else add('hint', 'Im Browser geöffnet, nicht als App', 'Teilen → „Zum Home-Bildschirm“. Karten und Dokumente danach in der App laden: sie hat ihren eigenen Speicher.');
+
+  let persisted = null;
+  try { persisted = await navigator.storage?.persisted?.(); } catch { /* unknown */ }
+  if (persisted) add('ok', 'Dauerhafter Speicher gewährt', 'Das Telefon löscht die Daten nicht von sich aus.');
+  else add('hint', 'Dauerhafter Speicher nicht gewährt', 'Bei Platzmangel oder langer Pause darf das Telefon die Daten löschen. Vom Home-Bildschirm öffnen und regelmäßig benutzen.');
+
+  if (state.dropped.length > 0) {
+    add('bad', 'Gespeicherte Dateien waren beschädigt', `Entfernt: ${state.dropped.join(', ')}. Mit Netz neu laden: Karten unter Einstellungen → KARTENPAKETE, Dokumente unter Dokumente → AKTUALISIEREN.`);
+  } else if (state.adopted) {
+    add('hint', 'Dateiliste war beschädigt', 'Die vorhandenen Dateien wurden übernommen. Bitte Karte und Dokumente einmal öffnen und prüfen.');
+  }
+
+  const packs = folders('maps');
+  if (packs.length === 0) {
+    add('hint', 'Kein Kartenpaket auf dem Gerät', 'Die Hydrantenkarte braucht eines: Einstellungen → KARTENPAKETE, mit Netz. Alle anderen Helfer arbeiten ohne.');
+  }
+  for (const pack of packs) {
+    const info = readJson(`maps/${pack}/installed.json`);
+    const name = info?.Name ?? info?.name ?? pack;
+    const whole = saved.has(`maps/${pack}/map.pmtiles`) && info !== null;
+    const roads = saved.has(`maps/${pack}/roads.gpkg`);
+    if (!whole) add('bad', `Kartenpaket ${name} ist unvollständig`, 'Mit Netz neu laden: Einstellungen → KARTENPAKETE.');
+    else if (roads) add('ok', `Kartenpaket ${name}`, `${mb(sizeUnder(`maps/${pack}/`))}, mit Straßennetz für den Schlauchweg. Geprüft beim Start.`);
+    else add('hint', `Kartenpaket ${name} ohne Straßennetz`, `${mb(sizeUnder(`maps/${pack}/`))}. Für den Schlauchweg über die Straße fehlt das Straßennetz: Einstellungen → KARTENPAKETE.`);
+  }
+
+  for (const wehr of folders('documents')) {
+    const index = readJson(`documents/${wehr}/index.json`);
+    if (!index) continue;
+    const documents = index.Documents ?? index.documents ?? [];
+    const missing = documents.filter(d => !saved.has(`documents/${wehr}/${d.LocalFile ?? d.localFile}`)).length;
+    const name = index.Name ?? index.name ?? 'Wehr';
+    if (missing > 0) add('bad', `Dokumente ${name}: ${missing} von ${documents.length} fehlen`, 'Mit Netz: Dokumente → AKTUALISIEREN.');
+    else add('ok', `Dokumente ${name}`, `${documents.length} Dateien, ${mb(sizeUnder(`documents/${wehr}/`))}.`);
+  }
+
+  return lines;
+}
+
+const MARK = { ok: '✓', hint: '!', bad: '✗' };
+
+async function showStatus() {
+  $('status-verdict').textContent = 'Wird geprüft …';
+  $('status-list').replaceChildren();
   $('diag-text').textContent = 'Wird gelesen …';
   $('diag').classList.add('open');
+  let lines = [];
+  try { lines = await readiness(); } catch (e) { note('Status', e); }
+  const bad = lines.filter(l => l.level === 'bad').length;
+  const hints = lines.filter(l => l.level === 'hint').length;
+  const verdict = $('status-verdict');
+  verdict.textContent = bad > 0 ? 'NICHT EINSATZBEREIT' : hints > 0 ? 'EINSATZBEREIT, MIT HINWEISEN' : 'EINSATZBEREIT';
+  verdict.className = bad > 0 ? 'bad' : hints > 0 ? 'hint' : 'ok';
+  for (const line of lines) {
+    const item = document.createElement('li');
+    item.className = line.level;
+    const mark = document.createElement('span');
+    mark.className = 'mark';
+    mark.textContent = MARK[line.level];
+    mark.setAttribute('aria-label', line.level === 'ok' ? 'In Ordnung' : line.level === 'hint' ? 'Hinweis' : 'Fehlt');
+    const text = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = line.title;
+    const detail = document.createElement('div');
+    detail.textContent = line.detail;
+    text.append(title, detail);
+    item.append(mark, text);
+    $('status-list').append(item);
+  }
+
   $('diag-text').textContent = await report();
-});
+}
+
+// For the offline tests and for anyone looking from a console: the same facts, not as German text.
+globalThis.fwassistStatus = async () => ({ build: BUILD, lines: await readiness(), state: { ...state }, files: Object.fromEntries(saved) });
+
+$('diag-open').addEventListener('click', showStatus);
 $('diag-close').addEventListener('click', () => $('diag').classList.remove('open'));
 $('diag-copy').addEventListener('click', async () => {
   try {

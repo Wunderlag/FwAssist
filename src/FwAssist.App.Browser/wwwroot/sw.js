@@ -1,15 +1,52 @@
-// The app's shell, kept on the device. Every file of the build is fetched when this worker is
-// installed, into a cache named after the build, and from then on the app is answered from that
-// cache alone: a bad network cannot hold up a start. A new build installs beside the old one and
-// takes over only once all of its files are stored; a download that breaks off leaves the old one.
+// The app's shell, kept on the device. precache.json lists every file of the build with its
+// SHA-256. At install each one is fetched and checked against the list before it is stored, into a
+// cache named after the build; a file that is missing, cut off or changed on the way fails the
+// install, and the build already on the device stays in charge. From then on the app is answered
+// from that cache alone: a bad network cannot hold up a start. A new build takes over only once
+// all of its files are stored and checked.
 const BUILD = '__BUILD__';
 const CACHE = 'fwassist-shell-' + BUILD;
 const SCOPE = new URL('./', self.location.href);
+// How many files are fetched side by side; a phone's browser does not take a hundred at once well.
+const PARALLEL = 6;
+
+const hex = buffer => [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, '0')).join('');
+
+async function fetchChecked(cache, path, sha) {
+  const response = await fetch(new Request(new URL(path, SCOPE), { cache: 'no-store' }));
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  const body = await response.arrayBuffer();
+  if (hex(await crypto.subtle.digest('SHA-256', body)) !== sha) throw new Error(`${path}: Prüfsumme stimmt nicht`);
+  const headers = new Headers();
+  for (const name of ['content-type', 'cross-origin-embedder-policy', 'cross-origin-opener-policy']) {
+    if (response.headers.has(name)) headers.set(name, response.headers.get(name));
+  }
+
+  await cache.put(new URL(path, SCOPE), new Response(body, { status: 200, headers }));
+}
 
 self.addEventListener('install', event => event.waitUntil((async () => {
-  const list = await (await fetch(new URL('precache.json?b=' + BUILD, SCOPE), { cache: 'no-store' })).json();
+  const listed = await fetch(new URL('precache.json?b=' + BUILD, SCOPE), { cache: 'no-store' });
+  if (!listed.ok) throw new Error(`precache.json: ${listed.status}`);
+  const text = await listed.text();
+  const list = JSON.parse(text);
+  if (list.build !== BUILD) throw new Error('precache.json gehört zu einer anderen Version');
+
+  // Started over each time: what an install that broke off left behind is not trusted.
+  await caches.delete(CACHE);
   const cache = await caches.open(CACHE);
-  await cache.addAll(list.map(path => new Request(new URL(path, SCOPE), { cache: 'no-store' })));
+  try {
+    const todo = Object.entries(list.files);
+    await Promise.all(Array.from({ length: PARALLEL }, async () => {
+      for (let next = todo.pop(); next; next = todo.pop()) await fetchChecked(cache, next[0], next[1]);
+    }));
+    // Last, so that a cache holding the list is a whole one.
+    await cache.put(new URL('precache.json', SCOPE), new Response(text, { headers: { 'content-type': 'application/json' } }));
+  } catch (e) {
+    await caches.delete(CACHE);
+    throw e;
+  }
+
   await self.skipWaiting();
 })()));
 

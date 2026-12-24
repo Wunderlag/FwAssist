@@ -1,0 +1,1 @@
+A browser head runs every helper as a web app that an iPhone installs from Safari and that starts without a network, with the Kartenpakete and Dokumente kept on the device, a STATUS page that says whether the phone is ready for an Einsatz, and a map that zooms without steps while pinching.

@@ -35,6 +35,17 @@ function makeVariant() {
     for (const [from, to] of swaps) text = text.split(from).join(to);
     fs.writeFileSync(file, text);
   }
+  // The worker checks every file against the SHA-256 the list gives for it, and the build stamp
+  // above changed more files than index.html: the list is made anew, as the build script makes it.
+  const listPath = path.join(dir, 'precache.json');
+  const list = JSON.parse(fs.readFileSync(listPath, 'utf8'));
+  if (list.files && !Array.isArray(list.files)) {
+    for (const file of Object.keys(list.files)) {
+      list.files[file] = crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, file))).digest('hex');
+    }
+    fs.writeFileSync(listPath, JSON.stringify(list));
+  }
+
   return { dir, build, next };
 }
 

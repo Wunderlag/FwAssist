@@ -24,7 +24,16 @@ body { font: 16px/1.4 -apple-system, system-ui, sans-serif; background: #f4f5f7;
 #diag { position: fixed; inset: 0; z-index: 30; display: none; flex-direction: column; background: #fff; padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px); }
 #diag.open { display: flex; }
 #diag h2 { margin: 0 0 8px; font-size: 20px; }
-#diag pre { flex: 1; overflow: auto; margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.5 ui-monospace, monospace; -webkit-user-select: text; user-select: text; }
+#diag .scroll { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; }
+#status-verdict { margin: 0 0 12px; padding: 12px; border-radius: 8px; border: 2px solid; font-weight: 700; font-size: 18px; }
+#status-verdict.ok, #status-list .ok .mark { color: #1b6e2d; }
+#status-verdict.hint, #status-list .hint .mark { color: #8a5a00; }
+#status-verdict.bad, #status-list .bad .mark { color: #a50e24; }
+#status-list { list-style: none; margin: 0 0 16px; padding: 0; }
+#status-list li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #d5d8dd; }
+#status-list .mark { flex: 0 0 24px; font-weight: 700; font-size: 20px; text-align: center; }
+#diag summary { min-height: 48px; display: flex; align-items: center; font-weight: 600; }
+#diag pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.5 ui-monospace, monospace; -webkit-user-select: text; user-select: text; }
 #diag .row { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
 #diag button { flex: 1 1 40%; min-height: 48px; border: 1px solid #8a8f98; border-radius: 8px; background: #fff; color: #1b1d21; font: 600 14px/1 -apple-system, system-ui, sans-serif; }
 #diag button.danger { color: #a50e24; border-color: #a50e24; }
@@ -34,13 +43,20 @@ body { font: 16px/1.4 -apple-system, system-ui, sans-serif; background: #f4f5f7;
 <body>
 <div id="out"></div>
 <div id="boot"><h1>FwAssist</h1><div id="boot-status">Wird geladen …</div><div id="boot-error"></div></div>
-<button id="diag-open" type="button" aria-label="Diagnose des Probeaufbaus">TEST</button>
+<button id="diag-open" type="button" aria-label="Status: Ist die App ohne Netz einsatzbereit?">STATUS</button>
 <div id="toast" role="status"></div>
-<div id="diag" role="dialog" aria-label="Diagnose">
-  <h2>Diagnose</h2>
-  <pre id="diag-text"></pre>
+<div id="diag" role="dialog" aria-label="Status">
+  <h2>Ohne Netz einsatzbereit?</h2>
+  <div class="scroll">
+    <p id="status-verdict" role="status"></p>
+    <ul id="status-list"></ul>
+    <details>
+      <summary>Diagnose für Rückmeldungen</summary>
+      <pre id="diag-text"></pre>
+    </details>
+  </div>
   <div class="row">
-    <button id="diag-copy" type="button">KOPIEREN</button>
+    <button id="diag-copy" type="button">DIAGNOSE KOPIEREN</button>
     <button id="diag-close" type="button">SCHLIESSEN</button>
     <button id="diag-reset" type="button" class="danger">ALLES AUF DIESEM GERÄT LÖSCHEN</button>
   </div>

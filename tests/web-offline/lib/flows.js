@@ -47,14 +47,21 @@ async function openEveryHelper(t, page, { skip = [] } = {}) {
   return problems;
 }
 
-/** The files main.js lists as stored, path to size; {} when there is no list. */
+/** The files main.js lists as stored, path to { size, sha }; {} when there is no list. */
 const storedFiles = page => page.evaluate(async () => {
-  try {
-    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('fwassist-data');
-    return JSON.parse(await (await (await root.getFileHandle('manifest.json')).getFile()).text()).files ?? {};
-  } catch {
-    return {};
+  // main.js keeps two lists and writes them in turn; the one with the higher number is current.
+  let best = null;
+  for (const name of ['manifest-a.json', 'manifest-b.json']) {
+    try {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('fwassist-data');
+      const list = JSON.parse(await (await (await root.getFileHandle(name)).getFile()).text());
+      if (!best || list.number > best.number) best = list;
+    } catch {
+      // Not there yet, or being written.
+    }
   }
+
+  return best?.files ?? {};
 });
 
 const stored = (page, ...suffixes) => until(`${suffixes.join(', ')} to be stored on the device`, async () => {
@@ -83,11 +90,11 @@ async function loadMapPack(phone, page) {
 }
 
 /** A page of the site's origin without the app running, to change what is stored. */
-async function withStorage(phone, action) {
+async function withStorage(phone, action, argument) {
   await phone.close();
   const page = await phone.newPage();
   await page.goto(phone.server.url + 'build.json');
-  const result = await page.evaluate(action);
+  const result = await page.evaluate(action, argument);
   await phone.close();
   return result;
 }

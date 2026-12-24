@@ -27,10 +27,16 @@ public sealed partial class ShareShelf : IShareShelf
     private readonly long _maxTotalBytes = ShareLibrary.MaxTotalBytes;
     private readonly Dictionary<string, ShareLibrary> _libraries = new(StringComparer.Ordinal);
 
-    /// <summary>For tests: smaller caps than the real ones, so a cap can be hit without a gigabyte.</summary>
-    internal ShareShelf(HttpClient http, string root, TimeProvider time, long maxFileBytes, long maxTotalBytes)
+    /// <summary>
+    /// A shelf with smaller caps than <see cref="ShareLibrary.MaxFileBytes"/> and
+    /// <see cref="ShareLibrary.MaxTotalBytes"/>: for a host that holds a sync in memory until it is
+    /// stored, as the browser does, and for tests, so a cap can be hit without a gigabyte.
+    /// </summary>
+    public ShareShelf(HttpClient http, string root, TimeProvider time, long maxFileBytes, long maxTotalBytes)
         : this(http, root, time)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxFileBytes);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxTotalBytes);
         _maxFileBytes = maxFileBytes;
         _maxTotalBytes = maxTotalBytes;
     }

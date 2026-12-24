@@ -465,3 +465,122 @@ export function grabFrame() {
 export function closeScanner() {
   if (scanner) finish(scanner, null);
 }
+
+// ---- Keyboard: which one the phone shows ----
+
+// Avalonia types through hidden input elements of this class and leaves their inputmode alone.
+// Set on those there are and kept for one made later, so the keyboard is right when it comes up.
+let inputMode = 'text';
+
+function applyInputMode() {
+  for (const input of document.querySelectorAll('.avalonia-input-element')) {
+    if (input.inputMode !== inputMode) input.inputMode = inputMode;
+  }
+}
+
+new MutationObserver(applyInputMode).observe(document.body, { childList: true, subtree: true });
+document.addEventListener('focusin', applyInputMode, true);
+
+export function setInputMode(mode) {
+  inputMode = mode;
+  applyInputMode();
+}
+
+// ---- Document viewer: an overlay over the app ----
+
+let viewer = null;
+
+function closeViewer() {
+  if (!viewer) return;
+  const current = viewer;
+  viewer = null;
+  current.root.remove();
+  if (current.url) URL.revokeObjectURL(current.url);
+}
+
+// The stored copy in the site's private storage; main.js cuts the copy in memory to nothing once
+// it is stored. A document synced a moment ago may not be stored yet and is read from memory.
+async function documentBlob(path, mime) {
+  const waiting = globalThis.fwassistData?.read(path);
+  if (waiting && waiting.byteLength > 0) return new Blob([waiting], { type: mime });
+  let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(globalThis.fwassistData?.store ?? 'fwassist-data');
+  const parts = ('files/' + path).split('/');
+  const name = parts.pop();
+  for (const part of parts) dir = await dir.getDirectoryHandle(part);
+  const file = await (await dir.getFileHandle(name)).getFile();
+  // The stored file has a hashed name and no type; the type is the one the app allows for the name.
+  return file.slice(0, file.size, mime);
+}
+
+const viewerButton = 'flex:1 1 40%;min-height:48px;border:1px solid #fff;border-radius:8px;background:#000;color:#fff;font:600 14px/1.2 -apple-system,system-ui,sans-serif;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center;padding:0 8px;';
+
+export function openDocument(path, displayName, mime) {
+  closeViewer();
+  const root = document.createElement('div');
+  root.id = 'fwassist-viewer';
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-label', displayName);
+  root.style.cssText = 'position:fixed;inset:0;z-index:90;background:#000;color:#fff;display:flex;flex-direction:column;font:16px/1.4 -apple-system,system-ui,sans-serif;';
+
+  const title = document.createElement('div');
+  title.textContent = displayName;
+  title.style.cssText = 'padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+
+  const stage = document.createElement('div');
+  stage.style.cssText = 'flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:auto;background:#222;';
+  stage.textContent = 'Wird geöffnet …';
+
+  const bar = document.createElement('div');
+  bar.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;padding:12px calc(env(safe-area-inset-right,0px) + 16px) calc(env(safe-area-inset-bottom,0px) + 12px) calc(env(safe-area-inset-left,0px) + 16px);';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'SCHLIESSEN';
+  close.style.cssText = viewerButton;
+  close.addEventListener('click', closeViewer);
+  bar.append(close);
+  root.append(title, stage, bar);
+  document.body.append(root);
+  close.focus();
+
+  const current = { root, url: null };
+  viewer = current;
+  documentBlob(path, mime).then(blob => {
+    if (viewer !== current) return;
+    current.url = URL.createObjectURL(blob);
+    let shown;
+    if (mime.startsWith('image/')) {
+      shown = document.createElement('img');
+      shown.alt = displayName;
+      shown.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;';
+    } else if (mime.startsWith('video/')) {
+      shown = document.createElement('video');
+      shown.controls = true;
+      shown.setAttribute('playsinline', '');
+      shown.style.cssText = 'max-width:100%;max-height:100%;';
+    } else {
+      shown = document.createElement('iframe');
+      shown.title = displayName;
+      shown.style.cssText = 'width:100%;height:100%;border:0;background:#fff;';
+    }
+
+    shown.addEventListener('error', () => { stage.textContent = 'Dieses Gerät kann die Datei nicht anzeigen.'; });
+    shown.src = current.url;
+    stage.textContent = '';
+    stage.append(shown);
+
+    // A real link, tapped by the user: the browser's own viewer shows every page of a PDF and can
+    // share or print it, where a frame on an iPhone may show the first page only.
+    const own = document.createElement('a');
+    own.href = current.url;
+    own.target = '_blank';
+    own.rel = 'noopener';
+    own.textContent = 'IM BROWSER ÖFFNEN';
+    own.style.cssText = viewerButton;
+    bar.prepend(own);
+  }).catch(() => {
+    if (viewer === current) stage.textContent = 'Die Datei ist auf diesem Gerät nicht mehr vorhanden. Mit Netz: Dokumente → AKTUALISIEREN.';
+  });
+
+  return true;
+}

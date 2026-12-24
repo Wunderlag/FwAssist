@@ -45,36 +45,50 @@ test('a cut-off map file is dropped and named, and the app starts', async t => {
   t.diagnostic(`dropped as expected: ${path}`);
 });
 
-const breakManifest = async () => {
+// Cuts the lists of stored files off in the middle, as a write does that the phone interrupted.
+const breakLists = async names => {
   const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('fwassist-data');
-  const writer = await (await root.getFileHandle('manifest.json')).createWritable();
-  await writer.write('{"files": {"maps/');
-  await writer.close();
+  for (const name of names) {
+    const writer = await (await root.getFileHandle(name, { create: true })).createWritable();
+    await writer.write('{"number": 99, "files": {"maps/');
+    await writer.close();
+  }
 };
 
-test('with a broken file list the app starts and says so', async t => {
-  const phone = await provisioned(t);
-  await withStorage(phone, breakManifest);
-  const report = await startsAndOpensMap(phone, 'broken-manifest');
-  // Either the files are named as dropped, or the list itself as unreadable.
-  assert.match(report, /Verworfen|manifest|Gespeicherte Daten/, report);
-  t.diagnostic(`boot screen error text during the start: ${phone.bootError?.split('\n')[0] ?? 'none'}`);
+const mapSize = phone => withStorage(phone, async () => {
+  try {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('fwassist-data');
+    const maps = await (await (await root.getDirectoryHandle('files')).getDirectoryHandle('maps')).values().next();
+    return (await (await maps.value.getFileHandle('map.pmtiles')).getFile()).size;
+  } catch {
+    return 0;
+  }
 });
 
-test('a broken file list does not delete the stored maps', {
-  todo: 'EXPECTED FAILURE: main.js restore() takes an unreadable manifest.json as an empty one and removes every file under files/',
-}, async t => {
+test('with one of the two file lists broken the other is used and nothing is lost', async t => {
   const phone = await provisioned(t);
-  await withStorage(phone, breakManifest);
-  await startsAndOpensMap(phone, 'broken-manifest-files');
-  const size = await withStorage(phone, async () => {
-    try {
-      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('fwassist-data');
-      const maps = await (await (await root.getDirectoryHandle('files')).getDirectoryHandle('maps')).values().next();
-      return (await (await maps.value.getFileHandle('map.pmtiles')).getFile()).size;
-    } catch {
-      return 0;
-    }
-  });
-  assert.ok(size > 1000000, 'the 20 MB map that was on the device is gone; only a network brings it back');
+  const before = await mapSize(phone);
+  await withStorage(phone, breakLists, ['manifest-a.json']);
+  const first = await startsAndOpensMap(phone, 'one-broken-list');
+  await phone.close();
+  await withStorage(phone, breakLists, ['manifest-b.json']);
+  const second = await startsAndOpensMap(phone, 'other-broken-list');
+  for (const report of [first, second]) {
+    assert.doesNotMatch(report, /Verworfen/, report);
+    assert.match(report, /Beim Start zurückgeholt: [1-9]/, report);
+  }
+
+  assert.equal(phone.bootError ?? '', '', 'a list that cannot be read is no failed start');
+  assert.equal(await mapSize(phone), before);
+});
+
+test('with both file lists broken the stored maps are kept, and the app says so', async t => {
+  const phone = await provisioned(t);
+  const before = await mapSize(phone);
+  assert.ok(before > 1000000, 'the map is on the device before the damage');
+  await withStorage(phone, breakLists, ['manifest-a.json', 'manifest-b.json']);
+  const report = await startsAndOpensMap(phone, 'both-lists-broken');
+  assert.match(report, /Dateiliste: beide Listen unlesbar/, report);
+  assert.match(report, /Beim Start zurückgeholt: [1-9]/, report);
+  assert.equal(await mapSize(phone), before, 'only a network would bring the map back');
 });

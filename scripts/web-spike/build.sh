@@ -31,9 +31,17 @@ touch "$site/.nojekyll"
 sed -i "s/__BUILD__/$build/g" "$site/sw.js"
 printf '{"build":"%s"}\n' "$build" > "$site/build.json"
 
-# Everything the app needs to start, for the service worker to fetch at install.
+# Everything the app needs to start, each file with its SHA-256, for the service worker to fetch
+# and check at install.
 (cd "$site" && find . -type f ! -name sw.js ! -name precache.json ! -name .nojekyll -printf '%P\n' \
-  | LC_ALL=C sort | python3 -c 'import json, sys; json.dump(sys.stdin.read().split(), sys.stdout)') > "$out/precache.json"
+  | LC_ALL=C sort | BUILD="$build" python3 -c '
+import hashlib, json, os, sys
+files = {}
+for path in sys.stdin.read().split("\n"):
+    if path:
+        with open(path, "rb") as f:
+            files[path] = hashlib.sha256(f.read()).hexdigest()
+json.dump({"build": os.environ["BUILD"], "files": files}, sys.stdout)') > "$out/precache.json"
 mv "$out/precache.json" "$site/precache.json"
 
 if [ -n "$pack" ]; then

@@ -35,9 +35,9 @@ public sealed partial class RichtungspfeilViewModel : ObservableObject
     /// <summary>What the screen shows, and a screen reader says, within <see cref="AngekommenMetres"/> of the hydrant.</summary>
     public const string AngekommenText = "AM HYDRANTEN";
 
-    public const string VerweigertText = "Ohne Standortfreigabe zeigt der Pfeil nichts. Freigabe in den Android-Einstellungen erteilen.";
+    public const string VerweigertText = "Ohne Standortfreigabe zeigt der Pfeil nichts. Freigabe in den Einstellungen des Telefons erteilen.";
 
-    public const string AusgeschaltetText = "Standort ist ausgeschaltet. In den Android-Einstellungen einschalten.";
+    public const string AusgeschaltetText = "Standort ist ausgeschaltet. In den Einstellungen des Telefons einschalten.";
 
     public const string VerlorenText = "GPS-Signal verloren. Die Richtung kann veraltet sein.";
 
@@ -49,7 +49,7 @@ public sealed partial class RichtungspfeilViewModel : ObservableObject
     /// <summary>Said under the arrow when only the approximate position is granted.</summary>
     public const string UngefaehrText = "Nur der ungefähre Standort ist freigegeben. Der Pfeil kann weit daneben zeigen.";
 
-    public const string EinstellungenFehlerText = "Die Android-Einstellungen ließen sich nicht öffnen.";
+    public const string EinstellungenFehlerText = "Die Einstellungen des Telefons ließen sich nicht öffnen.";
 
     public const string FreigebenLabel = "STANDORT FREIGEBEN";
     public const string AppEinstellungenLabel = "ANDROID-EINSTELLUNGEN";

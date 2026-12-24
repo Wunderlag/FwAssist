@@ -22,6 +22,10 @@ async function write(path, buffer) {
   } finally {
     handle.close();
   }
+
+  // What was written, for the list of stored files; checked when the file is read back.
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer));
+  return [...digest].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 async function remove(path) {
@@ -36,9 +40,10 @@ async function remove(path) {
 
 self.onmessage = async ({ data }) => {
   try {
-    if (data.op === 'write') await write(data.path, data.buffer);
+    let sha;
+    if (data.op === 'write') sha = await write(data.path, data.buffer);
     else if (data.op === 'remove') await remove(data.path);
-    self.postMessage({ id: data.id });
+    self.postMessage({ id: data.id, sha });
   } catch (e) {
     self.postMessage({ id: data.id, error: `${e.name}: ${e.message}` });
   }

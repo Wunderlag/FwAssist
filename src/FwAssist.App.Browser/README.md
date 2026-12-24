@@ -1,4 +1,4 @@
-# FwAssist.App.Browser (spike)
+# FwAssist.App.Browser
 
 A second head beside `FwAssist.App.Android`: the same helpers, compiled to WebAssembly with
 Avalonia Browser and served as a static site. It exists to answer one question before anything is
@@ -33,8 +33,27 @@ SITE_URL=https://<owner>.github.io/<repo>/ scripts/web-spike/build.sh   # writes
 `.github/workflows/web-spike.yml` runs that on every push to the spike's branch and force-pushes the
 site to `gh-pages`. GitHub Pages serves it once the repository's Pages source is set to that branch.
 
+## Offline rules
+
+- `sw.js` stores a build only whole: every file is checked against the SHA-256 in `precache.json`
+  before it is kept, and a build that fails stays out while the old one goes on serving.
+- `main.js` keeps two lists of the stored files and writes them in turn, with each file's size and
+  SHA-256. A file that fails its check at the start is dropped and named under STATUS; with both
+  lists unreadable the files on the device are kept as they are, since only a network brings them back.
+- A Wehr's documents stay in the site's private storage (OPFS). Their copies under `/data` are
+  cut to empty files once stored, and `BrowserDocumentViewer` reads the stored copy. A sync is
+  still held in memory until it is whole, hence the tighter caps in `Program.cs`.
+- STATUS (`#diag-open`) says in plain German whether the phone is ready without a network and
+  what to do if not; `globalThis.fwassistStatus()` gives the same as data.
+
+`tests/web-offline` holds these rules to account; run it with `make web-offline-test`.
+
 ## Checked so far
 
-In headless Chromium at 390 × 844: first start, Kartenpaket and Straßennetz loaded and stored
-(70 MB), then, with the server stopped, a cold start with the settings, the map, the vehicle's
-position and a Schlauchweg over the road graph. Not checked anywhere: Safari.
+In headless Chromium, by `tests/web-offline`: a cold start in flight mode through all 17 helpers,
+the map and road graph from the device, an update cut off or tampered with, damaged lists and
+files, evicted data and a start on a crawling network. On an iPhone 15 Pro (iOS 18.7, by hand, the
+spike's build): start from the home screen in flight mode and after a restart, the map, the
+vehicle's position and typing. Not checked on an iPhone yet: the position, compass, tone, QR
+scanner, number keyboard, document viewer and a sync from a Nextcloud, which needs the server to
+allow the site's origin (CORS).

@@ -76,19 +76,19 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     public const string FahrzeugErklaerungText = "STANDORT ÜBERNEHMEN braucht den Standort des Handys. Er wird nur als Fahrzeugposition auf diesem Handy gespeichert, bis du sie löschst, und nicht gesendet.";
 
     /// <summary>Said when only the approximate position is granted: too far off to measure a Schlauchweg from.</summary>
-    public const string FahrzeugUngefaehrText = "Nur der ungefähre Standort ist freigegeben, zu ungenau für das Fahrzeug. Tippe auf die Karte oder erlaube den genauen Standort in den Android-Einstellungen.";
+    public const string FahrzeugUngefaehrText = "Nur der ungefähre Standort ist freigegeben, zu ungenau für das Fahrzeug. Tippe auf die Karte oder erlaube den genauen Standort in den Einstellungen des Telefons.";
 
     public const string StandortSuchtText = "Suche Standort …";
 
-    public const string StandortVerweigertText = "Ohne Standortfreigabe kann die Karte den eigenen Standort nicht zeigen. Freigabe in den Android-Einstellungen erteilen.";
+    public const string StandortVerweigertText = "Ohne Standortfreigabe kann die Karte den eigenen Standort nicht zeigen. Freigabe in den Einstellungen des Telefons erteilen.";
 
-    public const string StandortAusText = "Standort ist ausgeschaltet. In den Android-Einstellungen einschalten.";
+    public const string StandortAusText = "Standort ist ausgeschaltet. In den Einstellungen des Telefons einschalten.";
 
     /// <summary>Said before the permission is asked for a second time, as Android wants it.</summary>
     public const string StandortErklaerungText = "MEIN STANDORT braucht den Standort des Handys, um ihn auf der Karte zu zeigen. Er wird nicht gespeichert und nicht gesendet.";
 
     /// <summary>Said under the dot when only the approximate position is granted.</summary>
-    public const string StandortUngefaehrText = "Nur der ungefähre Standort ist freigegeben: der Punkt kann weit daneben liegen. Genauen Standort in den Android-Einstellungen erlauben.";
+    public const string StandortUngefaehrText = "Nur der ungefähre Standort ist freigegeben: der Punkt kann weit daneben liegen. Genauen Standort in den Einstellungen des Telefons erlauben.";
 
     /// <summary>A fix this close, in metres, ends the search; the dot then sits where the phone is.</summary>
     public const double GenauGenugMetres = 15;
@@ -96,7 +96,7 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     /// <summary>A circle no wider than the dot, in map pixels, is not drawn.</summary>
     public const double KreisMinDurchmesser = 18;
 
-    public const string EinstellungenFehlerText = "Die Android-Einstellungen ließen sich nicht öffnen.";
+    public const string EinstellungenFehlerText = "Die Einstellungen des Telefons ließen sich nicht öffnen.";
 
     public const string KartenpaketeLabel = "ZU DEN KARTENPAKETEN";
     public const string FreigebenLabel = "STANDORT FREIGEBEN";

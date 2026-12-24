@@ -40,9 +40,7 @@ test('a broken update keeps the old build, a whole one takes over at the next co
   mark = phone.server.mark();
   page = await phone.open();
   assert.equal(await page.title(), 'FwAssist', 'the old page is served');
-  // Dokumente is left out: the browser head does not wire it at all (test 1 reports that), and
-  // this test is about whether the old build is whole.
-  const afterBreak = await openEveryHelper(t, page, { skip: ['Dokumente'] });
+  const afterBreak = await openEveryHelper(t, page);
   assert.deepEqual(afterBreak, [], 'helpers that did not open cleanly');
   let report = await diagnostics(page);
   assert.ok(report.includes(`Version: ${b.build}\n`), report);
@@ -71,5 +69,40 @@ test('a broken update keeps the old build, a whole one takes over at the next co
   assert.equal(reportedErrors(report), 'keine', report);
   assert.deepEqual(ownRequests(phone, mark), []);
   assert.deepEqual(failedRequests(page), []);
+  assert.deepEqual(page.problems.pageErrors, []);
+});
+
+test('an update with a file that is not what its list says is refused, and the old build stays', async t => {
+  const b = makeVariant();
+  const phone = new Phone();
+  await phone.start();
+  t.after(async () => {
+    await phone.dispose();
+    fs.rmSync(b.dir, { recursive: true, force: true });
+  });
+
+  await phone.install();
+  await phone.close();
+
+  // B arrives whole, but one file was changed on the way: same size, one byte different.
+  const changed = largestRuntimeFile(b.dir);
+  const file = `${b.dir}/_framework/${changed.name}`;
+  const bytes = fs.readFileSync(file);
+  bytes[bytes.length >> 1] ^= 0xff;
+  fs.writeFileSync(file, bytes);
+  phone.server.siteDir = b.dir;
+  const mark = phone.server.mark();
+  let page = await phone.open();
+  await until(`${changed.name} to have been fetched`,
+    () => phone.server.requestsSince(mark).some(r => r.path.endsWith(changed.name)), 60000);
+  await until('the update to be given up', () => updateSettled(page), 60000);
+  await phone.close();
+
+  await phone.goOffline();
+  page = await phone.open();
+  assert.equal(await page.title(), 'FwAssist', 'the old page is served');
+  const report = await diagnostics(page);
+  assert.ok(report.includes(`Version: ${b.build}\n`), report);
+  assert.equal(reportedErrors(report), 'keine', report);
   assert.deepEqual(page.problems.pageErrors, []);
 });

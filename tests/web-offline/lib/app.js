@@ -152,7 +152,7 @@ async function shellStored(page) {
     const registration = await navigator.serviceWorker.getRegistration();
     if (registration?.active?.state !== 'activated' || registration.installing) return false;
     const list = await (await fetch('precache.json')).json();
-    for (const file of list) {
+    for (const file of Object.keys(list.files)) {
       if (!await caches.match(new URL(file, location.href).href)) return false;
     }
     return true;

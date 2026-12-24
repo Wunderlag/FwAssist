@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Browser;
 using FwAssist.App.Browser;
 using FwAssist.AppLogic.Helpers;
+using FwAssist.AppLogic.Services.Documents;
 using FwAssist.AppLogic.Services.Map;
 using FwAssist.Composition;
 using FwAssist.Ui.Services;
@@ -16,6 +17,15 @@ var page = new Uri(args.Length > 0 ? args[0] : "https://localhost/");
 var catalog = new Uri(page, "packs/packs.json");
 
 await BrowserServicesModule.ImportAsync();
+BrowserKeyboard.Register();
+
+// A sync is held in the page's memory until it is whole, and only then stored file by file, so
+// the Dokumente get tighter caps here than on Android: a phone's browser ends a page that takes
+// too much. No redirect is followed, as on Android: fetch then hands back an answer without a
+// status, which the sync reports as a failure.
+const long MaxDocumentBytes = 50L * 1024 * 1024;
+const long MaxDocumentsBytes = 250L * 1024 * 1024;
+var documentsHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
 
 // No SystemSettings below: a page cannot open the browser's or the system's settings.
 // One of each for the page's life, like the shell that holds them.
@@ -34,6 +44,8 @@ FwAssist.Ui.App.CreateShell = () => CompositionRoot.CreateShell(
         ScreenReader: new BrowserScreenReader(),
         SystemSettings: null,
         Awake: new BrowserScreenAwake(),
+        Documents: new ShareShelf(documentsHttp, "/data/documents", TimeProvider.System, MaxDocumentBytes, MaxDocumentsBytes),
+        DocumentViewer: new BrowserDocumentViewer("/data"),
         QrScanner: new BrowserQrScanner(),
         Dialer: new BrowserPhoneDialer()),
     new NoLauncherIcons(),
