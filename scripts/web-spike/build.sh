@@ -5,13 +5,14 @@
 #   SITE_URL=https://<owner>.github.io/<repo>/ scripts/web-spike/build.sh [out-dir]
 #
 # SITE_URL is where the site will be served; the Kartenpaket catalogue needs absolute https
-# addresses. PACK picks the Landkreis (default aic), PACK= builds the site without one.
+# addresses. PACK picks the Landkreise by slug, comma-separated (default all of the catalogue), PACK= builds
+# the site without any.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 out="${1:-$root/out/web-spike}"
 site_url="${SITE_URL:?SITE_URL is required, e.g. https://example.github.io/fwassist/}"
-pack="${PACK-aic}"
+pack="${PACK-all}"
 build="$(date -u +%Y%m%d-%H%M)-$(git -C "$root" rev-parse --short HEAD)"
 
 rm -rf "$out"
