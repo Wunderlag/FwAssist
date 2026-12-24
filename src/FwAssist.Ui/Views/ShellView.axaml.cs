@@ -16,8 +16,16 @@ public partial class ShellView : UserControl
     private IInsetsManager? _insets;
     private TextSizeSection? _textSize;
     private ThemeSection? _theme;
+    private BackSwipe? _backSwipe;
 
     public ShellView() => InitializeComponent();
+
+    /// <summary>
+    /// Lets a swipe from the left edge go back, the page following the finger (<see cref="BackSwipe"/>).
+    /// Off unless the head asks for it: Android has its own Back gesture at that edge, and it
+    /// reaches the shell as <see cref="TopLevel.BackRequested"/>.
+    /// </summary>
+    public void EnableBackSwipe() => _backSwipe ??= new BackSwipe(this, PageSurface, PageBelow);
 
     // The system Back gesture reaches the TopLevel, not the view. Forward it to the shell; when
     // the shell does not take it, the platform's own Back runs and Android backgrounds the app.
@@ -68,6 +76,7 @@ public partial class ShellView : UserControl
             _insets = null;
         }
 
+        _backSwipe?.Reset();
         StopFollowingTextSize();
         StopFollowingTheme();
         base.OnDetachedFromVisualTree(e);

@@ -11,6 +11,13 @@
     <Style Selector="ContentControl#Page > :is(UserControl):not(.wide)">
       <Setter Property="MaxWidth" Value="{StaticResource ContentMaxWidth}" />
     </Style>
+    <Style Selector="ContentControl#PageBelow > :is(UserControl):not(.wide)">
+      <Setter Property="MaxWidth" Value="{StaticResource ContentMaxWidth}" />
+    </Style>
+    <!-- Only while a swipe moves the page: its left edge then stands over the page below. -->
+    <Style Selector="Border#PageSurface.sliding">
+      <Setter Property="BoxShadow" Value="{StaticResource PageEdgeShadow}" />
+    </Style>
   </UserControl.Styles>
   <DockPanel x:Name="Root">
     <!-- The signal strip Lagebuch's header carries, so the two apps read as one family. -->
@@ -33,6 +40,13 @@
         </Viewbox>
       </Grid>
     </Border>
-    <ContentControl x:Name="Page" Content="{Binding Current}" />
+    <!-- PageBelow is empty and hidden except while a swipe from the left edge moves the page
+         aside: it then shows where Back leads (BackSwipe). -->
+    <Panel x:Name="Pages" ClipToBounds="True">
+      <ContentControl x:Name="PageBelow" IsVisible="False" IsHitTestVisible="False" />
+      <Border x:Name="PageSurface" Background="{DynamicResource AppBackgroundBrush}">
+        <ContentControl x:Name="Page" Content="{Binding Current}" />
+      </Border>
+    </Panel>
   </DockPanel>
 </UserControl>

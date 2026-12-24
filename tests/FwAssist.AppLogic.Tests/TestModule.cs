@@ -41,6 +41,8 @@ internal sealed class TestModule(string id, string title, HelperCategory? catego
 
         public void Leave() => Left++;
 
+        public bool CanGoBack => HasSomethingOpen;
+
         public bool TryGoBack()
         {
             var closed = HasSomethingOpen;

@@ -22,6 +22,13 @@ public partial class App : Application
     /// </summary>
     public static bool BounceAtListEnds { get; set; }
 
+    /// <summary>
+    /// Whether a swipe from the left edge goes back, the page following the finger, as on an
+    /// iPhone (<see cref="ShellView.EnableBackSwipe"/>). The browser head sets it; Android has its
+    /// own Back gesture at that edge.
+    /// </summary>
+    public static bool SwipeBackFromTheEdge { get; set; }
+
     /// <summary>Which view shows which view model; the composition root registers every helper's.</summary>
     public static ViewRegistry Views { get; } = new();
 
@@ -52,6 +59,11 @@ public partial class App : Application
     {
         var view = new ShellView { DataContext = shell };
         view.Classes.Set("edge-bounce", BounceAtListEnds);
+        if (SwipeBackFromTheEdge)
+        {
+            view.EnableBackSwipe();
+        }
+
         return view;
     }
 }

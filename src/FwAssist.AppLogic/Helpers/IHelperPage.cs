@@ -19,4 +19,10 @@ public interface IHelperPage
     /// <see langword="false"/> when nothing is, and Back then leaves the page.
     /// </summary>
     bool TryGoBack();
+
+    /// <summary>
+    /// Whether <see cref="TryGoBack"/> would close something now. A Back that is shown while the
+    /// finger still moves asks before it happens.
+    /// </summary>
+    bool CanGoBack { get; }
 }

@@ -181,6 +181,31 @@ public sealed partial class ShellViewModel : ObservableObject
         return true;
     }
 
+    /// <summary>
+    /// Whether system Back would now close something on the current page and stay there.
+    /// </summary>
+    public bool BackStaysOnPage => Current is IHelperPage { CanGoBack: true };
+
+    /// <summary>
+    /// The page <see cref="HandleSystemBack"/> would show now, for a Back that lets the user see
+    /// where it leads while the finger still moves. <see langword="null"/> when Back would not
+    /// change the page: it closes something on it, or it leaves the app.
+    /// </summary>
+    public ObservableObject? BackPage
+    {
+        get
+        {
+            if (BackStaysOnPage || IsHome || _openedFromLauncher)
+            {
+                return null;
+            }
+
+            return ReferenceEquals(Current, _settings) && _returnTo is { } helperId && TryGetModule(helperId, out var module)
+                ? PageOf(helperId, module)
+                : Home;
+        }
+    }
+
     /// <summary>Spoken when a helper opens Einstellungen at the Kartenpakete.</summary>
     public const string MapPacksAnnouncement = "Einstellungen, Kartenpakete";
 
