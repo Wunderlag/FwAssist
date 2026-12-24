@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Browser;
+using Avalonia.Media;
 using FwAssist.App.Browser;
 using FwAssist.AppLogic.Helpers;
 using FwAssist.AppLogic.Services.Documents;
@@ -56,4 +57,12 @@ CompositionRoot.RegisterViews(FwAssist.Ui.App.Views);
 // The web app is for the iPhone, where a list gives when pulled past its end.
 FwAssist.Ui.App.BounceAtListEnds = true;
 
-await AppBuilder.Configure<FwAssist.Ui.App>().WithInterFont().StartBrowserAppAsync("out");
+// A browser hands the app no system fonts, so a character the font of a text lacks would be drawn
+// as an empty box: Oswald and Barlow have no ✕, → or ₂. JetBrains Mono, which the app brings along
+// anyway, has them all and stands in; FontCoverageTests holds every character of the UI to that.
+var fonts = new FontManagerOptions
+{
+    FontFallbacks = [new FontFallback { FontFamily = new FontFamily("avares://FwAssist.Ui/Assets/Fonts#JetBrains Mono") }],
+};
+
+await AppBuilder.Configure<FwAssist.Ui.App>().WithInterFont().With(fonts).StartBrowserAppAsync("out");
