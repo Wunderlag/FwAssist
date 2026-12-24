@@ -306,7 +306,7 @@ public class EdgeBounceTests
         for (var step = 1; step <= 10; step++)
         {
             time.Advance(TimeSpan.FromMilliseconds(10));
-            page.Window.TouchMove(finger, new Point(200, 500 - (step * 30)));
+            page.Window.TouchMove(finger, new Point(200, 500 - (step * 30.0)));
         }
 
         time.Advance(TimeSpan.FromMilliseconds(400));
