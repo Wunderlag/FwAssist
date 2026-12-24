@@ -395,6 +395,34 @@ public class MapCanvasControlTests
         Assert.Equal(Land, PixelAt(land, 200, 150));
     }
 
+    // A vehicle far from any hydrant: the map shows it with the five offered from far out, and
+    // each still has to be found by its number.
+    [AvaloniaTheory]
+    [InlineData(10)]
+    [InlineData(14)]
+    [InlineData(15)]
+    public void A_numbered_water_point_is_a_flag_with_its_number_however_far_out(int zoom)
+    {
+        var numbered = Hydrant();
+        var (x, y) = WebMercator.ToWorldPixel(Fuerstenfeldbruck, zoom);
+        var other = new WaterPoint(WebMercator.ToGeo(x - 100, y, zoom), WaterPointKind.Hydrant, "UH 80") { NominalDiameter = 80 };
+        var (window, control, _) = ShowWaterPoints(zoom, numbered, other);
+        using (var plain = window.CaptureRenderedFrame()!)
+        {
+            Assert.False(Has(plain, new PixelRect(220, 124, 30, 16), Colors.White));
+        }
+
+        control.WaterPointNumbers = new Dictionary<WaterPoint, int>(ReferenceEqualityComparer.Instance) { [numbered] = 1 };
+        Dispatcher.UIThread.RunJobs();
+
+        using var frame = window.CaptureRenderedFrame()!;
+        AssertNear(Red, PixelAt(frame, MediumField.X, MediumField.Y));
+        Assert.True(Has(frame, new PixelRect(220, 124, 30, 16), Colors.White));
+
+        // The one without a number, 100 px to the west, gets no flag by it.
+        Assert.False(Has(frame, new PixelRect(120, 124, 30, 16), Colors.White));
+    }
+
     [AvaloniaFact]
     public void From_zoom_16_a_water_point_is_a_flag_whose_mast_foot_stands_on_it()
     {

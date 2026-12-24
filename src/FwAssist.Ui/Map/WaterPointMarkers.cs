@@ -122,7 +122,8 @@ public static class WaterPointMarkers
     /// <summary>
     /// The markers of the <paramref name="points"/> inside the visible map, in the order they are
     /// drawn: by <see cref="WaterPointLayer.StackRank"/>, and the one whose card is open last.
-    /// Below <see cref="WaterPointLayer.MinZoom"/> only the one whose card is open. While a card is
+    /// Below <see cref="WaterPointLayer.MinZoom"/> only the one whose card is open and those in
+    /// <paramref name="numbers"/>, which are flags with their number at every zoom. While a card is
     /// open the flags carry no text and its Hydrantenschild is the one label (#261), on the side
     /// the <paramref name="route"/> to it leaves free.
     /// </summary>
@@ -131,15 +132,11 @@ public static class WaterPointMarkers
         var markers = new List<Marker>();
         if (WaterPointLayer.LevelAt(zoom) is null)
         {
-            if (selected is null)
-            {
-                return markers;
-            }
-
-            points = [selected];
+            points = WaterPointLayer.DrawnFarOut(selected, numbers);
         }
 
         var level = WaterPointLayer.SelectedLevelAt(zoom);
+        var numberedLevel = WaterPointLayer.NumberedLevelAt(zoom);
         var bare = WaterPointLayer.HasBareFlags(selected);
 
         // Compared in degrees first: thousands of points, a few dozen of them on screen. On a
@@ -160,7 +157,7 @@ public static class WaterPointMarkers
 
             var at = MapDrawing.ToScreen(center, zoom, size, p, rotation);
             int? number = numbers is not null && numbers.TryGetValue(point, out var n) ? n : null;
-            var marker = Marker.For(point, level, at, ReferenceEquals(point, selected), number, bare);
+            var marker = Marker.For(point, number is null ? level : numberedLevel, at, ReferenceEquals(point, selected), number, bare);
             markers.Add(marker.IsSelected && route is not null
                 ? marker.ClearOf([.. route.Select(r => MapDrawing.ToScreen(center, zoom, size, r, rotation))])
                 : marker);

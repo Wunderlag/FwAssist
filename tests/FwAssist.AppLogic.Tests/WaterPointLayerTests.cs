@@ -138,6 +138,46 @@ public class WaterPointLayerTests
         Assert.Null(WaterPointLayer.At([chosen, other], Offset(Marktplatz, zoom, WaterPointLayer.HitRadiusPixels + 2), zoom, selected: chosen));
     }
 
+    // The hydrants offered for a vehicle far from them: the map shows them together from far out.
+    [Theory]
+    [InlineData(8)]
+    [InlineData(14)]
+    [InlineData(15)]
+    public void A_numbered_point_is_a_flag_that_can_be_tapped_however_far_out(int zoom)
+    {
+        var numbered = new WaterPoint(Marktplatz, WaterPointKind.Hydrant, "UH 100");
+        var other = new WaterPoint(Offset(Marktplatz, zoom, -200), WaterPointKind.Hydrant, "UH 80");
+        var numbers = new Dictionary<WaterPoint, int>(ReferenceEqualityComparer.Instance) { [numbered] = 1 };
+        var flag = WaterPointLayer.MediumFlag;
+        var onNumber = Offset(Marktplatz, zoom, flag.NominalWidth + flag.NumberWidth - 2, -(flag.MastLength + 4));
+
+        Assert.Same(numbered, WaterPointLayer.At([numbered, other], onNumber, zoom, numbers: numbers));
+        Assert.Null(WaterPointLayer.At([numbered, other], onNumber, zoom));
+    }
+
+    [Fact]
+    public void Far_out_a_point_without_a_number_is_still_not_there_beside_the_numbered_ones()
+    {
+        var zoom = WaterPointLayer.MinZoom - 1;
+        var numbered = new WaterPoint(Marktplatz, WaterPointKind.Hydrant, "UH 100");
+        var other = new WaterPoint(Offset(Marktplatz, zoom, -200), WaterPointKind.Hydrant, "UH 80");
+        var numbers = new Dictionary<WaterPoint, int>(ReferenceEqualityComparer.Instance) { [numbered] = 1 };
+
+        Assert.Null(WaterPointLayer.At([numbered, other], other.Position, zoom, numbers: numbers));
+        Assert.Same(other, WaterPointLayer.At([numbered, other], other.Position, zoom, selected: other, numbers: numbers));
+        Assert.Equal([numbered, other], WaterPointLayer.DrawnFarOut(other, numbers));
+        Assert.Equal([numbered], WaterPointLayer.DrawnFarOut(numbered, numbers));
+        Assert.Empty(WaterPointLayer.DrawnFarOut(null, null));
+    }
+
+    [Theory]
+    [InlineData(8, WaterPointDetailLevel.Mittel)]
+    [InlineData(15, WaterPointDetailLevel.Mittel)]
+    [InlineData(16, WaterPointDetailLevel.Mittel)]
+    [InlineData(18, WaterPointDetailLevel.Voll)]
+    public void A_numbered_point_is_never_less_than_a_flag_with_its_number(int zoom, WaterPointDetailLevel level) =>
+        Assert.Equal(level, WaterPointLayer.NumberedLevelAt(zoom));
+
     [Theory]
     [InlineData(14, WaterPointDetailLevel.Punkt)]
     [InlineData(8, WaterPointDetailLevel.Punkt)]
