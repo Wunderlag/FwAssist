@@ -352,6 +352,32 @@ async function report() {
   const files = performance.getEntriesByType('resource').filter(r => r.name.includes('/_framework/') && r.responseEnd <= started + (state.runtimeMs ?? Infinity));
   const loaded = files.reduce((latest, r) => Math.max(latest, r.responseEnd), started) - started;
   add('Start im Einzelnen', `Seite bis Skript ${sec(started)}, ${files.length} Dateien der Laufzeit da nach ${sec(loaded)}, danach Übersetzen und Starten ${state.runtimeMs === null ? '?' : sec(Math.max(0, state.runtimeMs - loaded))}`);
+  // The five files that took longest, as the page saw them and as the service worker answered
+  // them: the two together say whether the time went into the cache, the worker or the page.
+  const short = name => name.split('/').pop().replace(/\.[a-z0-9]{10}\./, '.');
+  const slowest = [...files].sort((x, y) => y.duration - x.duration).slice(0, 5);
+  if (slowest.length > 0) {
+    add('Langsamste Dateien', slowest.map(r => `${short(r.name)} ab ${sec(r.startTime - started)} für ${sec(r.duration)}`).join('; '));
+  }
+  try {
+    const stats = await new Promise((resolve, reject) => {
+      const controller = navigator.serviceWorker?.controller;
+      if (!controller) return reject(new Error('keine'));
+      const channel = new MessageChannel();
+      channel.port1.onmessage = e => resolve(e.data);
+      setTimeout(() => reject(new Error('keine Antwort')), 2000);
+      controller.postMessage('stats', [channel.port2]);
+    });
+    const from = performance.timeOrigin + started;
+    const during = stats.answered.filter(a => a.at >= from - 2000 && a.at <= from + (state.runtimeMs ?? 0) + 2000);
+    const sum = key => during.reduce((total, a) => total + a[key], 0);
+    const worst = [...during].sort((x, y) => (y.open + y.match) - (x.open + x.match)).slice(0, 3);
+    const span = during.length > 0 ? during[during.length - 1].at - during[0].at : 0;
+    add('Hülle beim Start', `${during.length} Antworten über ${sec(span)}, Cache öffnen zusammen ${sec(sum('open'))}, Lesen zusammen ${sec(sum('match'))}, nicht im Cache ${stats.missed}`
+      + (worst.length > 0 ? `; längste: ${worst.map(a => `${short(a.path)} ${sec(a.open + a.match)}`).join(', ')}` : ''));
+  } catch (e) {
+    add('Hülle beim Start', 'unbekannt (' + e.message + ')');
+  }
   try { add('Offline-Hülle', await shellStatus()); } catch (e) { add('Offline-Hülle', 'Fehler: ' + e.message); }
   try {
     const persisted = await navigator.storage?.persisted?.();
