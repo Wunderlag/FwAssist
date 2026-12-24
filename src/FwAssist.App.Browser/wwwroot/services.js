@@ -478,8 +478,67 @@ function applyInputMode() {
   }
 }
 
-new MutationObserver(applyInputMode).observe(document.body, { childList: true, subtree: true });
+// Going from one field to the next, Avalonia hides its input element and shows it again. Hidden,
+// the element loses the focus and the phone takes the keyboard away; the focus Avalonia then asks
+// for comes too late for iOS, which opens a keyboard only from within a tap, so the keyboard stayed
+// away until the user left the fields and tapped one again. The element is therefore kept in the
+// page whatever Avalonia sets, and the focus is taken from it here, a moment after it was hidden
+// and only if it was not shown again: that is leaving the fields, and the keyboard goes.
+const LEAVE_MS = 150;
+const keep = document.createElement('style');
+keep.textContent = '.avalonia-input-element { display: block !important; }';
+document.head.append(keep);
+const leaving = new WeakMap();
+
+function watchHiding(input) {
+  if (leaving.has(input)) return;
+  leaving.set(input, null);
+  new MutationObserver(() => {
+    clearTimeout(leaving.get(input));
+    if (input.style.display !== 'none') return;
+    leaving.set(input, setTimeout(() => {
+      if (input.style.display === 'none' && document.activeElement === input) input.blur();
+    }, LEAVE_MS));
+  }).observe(input, { attributes: true, attributeFilter: ['style'] });
+}
+
+function tendInputs() {
+  for (const input of document.querySelectorAll('.avalonia-input-element')) watchHiding(input);
+  applyInputMode();
+}
+
+// A second guard for the same trouble, as neither cause could be watched on an iPhone: iOS takes
+// the focus from the input element when a tap lands on the canvas, and Avalonia, for which the
+// next field has the focus by then, does not ask for it again. .NET says when a field was tapped
+// (BrowserKeyboard), and for a moment after that the element is given the focus back: at once
+// where it loses it, and in the tap's own events, from which iOS lets a keyboard open. Outside that
+// moment nothing is forced, so the keyboard's own "Fertig" still closes it.
+const WANTED_MS = 700;
+let wantedUntil = 0;
+
+function shownInput() {
+  return [...document.querySelectorAll('.avalonia-input-element')].find(i => i.style.display !== 'none') ?? null;
+}
+
+function giveFocusBack() {
+  if (performance.now() > wantedUntil) return;
+  const input = shownInput();
+  if (input && document.activeElement !== input) input.focus({ preventScroll: true });
+}
+
+export function fieldTapped() {
+  wantedUntil = performance.now() + WANTED_MS;
+  giveFocusBack();
+}
+
+for (const type of ['touchend', 'pointerup', 'mouseup', 'click']) document.addEventListener(type, giveFocusBack, true);
+document.addEventListener('focusout', event => {
+  if (event.target.classList?.contains('avalonia-input-element')) giveFocusBack();
+}, true);
+
+new MutationObserver(tendInputs).observe(document.body, { childList: true, subtree: true });
 document.addEventListener('focusin', applyInputMode, true);
+tendInputs();
 
 export function setInputMode(mode) {
   inputMode = mode;
