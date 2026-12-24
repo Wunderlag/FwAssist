@@ -43,10 +43,10 @@ public sealed class HydrantenkarteSchlauchwegTests
 
     private readonly FakeLocationSource _location = new();
 
-    private async Task<HydrantenkarteViewModel> Open(bool roads = true)
+    private async Task<HydrantenkarteViewModel> Open(bool roads = true, params WaterPoint[] more)
     {
         _library.Preinstall(new InstalledRegionPack(Ffb, Path.Join("regions", "ffb"), HasRoads: roads));
-        _library.WaterPoints["ffb"] = [HinterDenHaeusern, AnDerStrasse, ImFeld];
+        _library.WaterPoints["ffb"] = [HinterDenHaeusern, AnDerStrasse, ImFeld, .. more];
         if (roads)
         {
             _library.Roads["ffb"] = Strassen();
@@ -75,6 +75,44 @@ public sealed class HydrantenkarteSchlauchwegTests
         Assert.Equal([160, 605, null], vm.Nearest.Select(r => r.WegMetres));
         Assert.Equal([150, 95, 400], vm.Nearest.Select(r => r.Metres));
         Assert.Null(vm.WegHinweis);
+    }
+
+    [Fact]
+    public async Task The_map_stays_where_it_is_when_measuring_only_reorders_the_list()
+    {
+        var vm = await Open();
+        _library.RoadsReadGate = new TaskCompletionSource();
+        vm.NaechsteHydrantenCommand.Execute(null);
+        var shown = vm.Uebersicht;
+        Assert.NotNull(shown);
+
+        _library.RoadsReadGate.SetResult();
+        await vm.Routing;
+
+        // The same hydrants in another order: the user may have moved the map since.
+        Assert.NotEqual(HinterDenHaeusern, vm.Nearest[0].Point);
+        Assert.Same(shown, vm.Uebersicht);
+    }
+
+    [Fact]
+    public async Task The_map_shows_the_list_again_when_measuring_brings_another_hydrant_into_it()
+    {
+        // Five nearer than this one as the crow flies, but one of them lies behind the houses.
+        var weiterOben = Hydrant(At(200, -10));
+        var vm = await Open(roads: true, weiterOben, Hydrant(At(100, -10)), Hydrant(At(-100, -10)), Hydrant(At(-150, -10)));
+        _library.RoadsReadGate = new TaskCompletionSource();
+        vm.NaechsteHydrantenCommand.Execute(null);
+        var shown = vm.Uebersicht;
+        Assert.DoesNotContain(weiterOben, vm.Nearest.Select(r => r.Point));
+
+        _library.RoadsReadGate.SetResult();
+        await vm.Routing;
+
+        // Four of the five stay, one is new: the map moves to the five the list now names.
+        Assert.Contains(weiterOben, vm.Nearest.Select(r => r.Point));
+        Assert.DoesNotContain(HinterDenHaeusern, vm.Nearest.Select(r => r.Point));
+        Assert.NotSame(shown, vm.Uebersicht);
+        Assert.Equal([Fahrzeug, .. vm.Nearest.Select(r => r.Point.Position)], vm.Uebersicht);
     }
 
     [Fact]

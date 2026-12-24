@@ -611,4 +611,23 @@ public class HydrantenkarteFahrzeugTests
         Assert.Contains(nameof(HydrantenkarteViewModel.ShowsFahrzeugHier), heard);
         Assert.True(canExecuteChanged > 0, "The button is not told that it can be tapped now.");
     }
+
+    [Fact]
+    public async Task The_pin_in_the_middle_and_its_button_come_with_the_first_kartenpaket()
+    {
+        var vm = new HydrantenkarteViewModel(_library, _settings);
+        Assert.False(vm.ShowsFahrzeugSetzen);
+        Assert.False(vm.FahrzeugSetzenCommand.CanExecute(null));
+        var heard = new List<string?>();
+        vm.PropertyChanged += (_, e) => heard.Add(e.PropertyName);
+        var canExecuteChanged = 0;
+        vm.FahrzeugSetzenCommand.CanExecuteChanged += (_, _) => canExecuteChanged++;
+
+        await _library.InstallAsync(FakeRegionPackLibrary.Pack("ffb", "Landkreis Fürstenfeldbruck"));
+
+        Assert.True(vm.ShowsFahrzeugSetzen);
+        Assert.True(vm.FahrzeugSetzenCommand.CanExecute(null));
+        Assert.Contains(nameof(HydrantenkarteViewModel.ShowsFahrzeugSetzen), heard);
+        Assert.True(canExecuteChanged > 0, "The button is not told that it can be tapped now.");
+    }
 }
