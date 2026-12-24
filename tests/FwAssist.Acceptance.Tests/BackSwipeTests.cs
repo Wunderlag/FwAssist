@@ -258,6 +258,67 @@ public class BackSwipeTests
         Assert.False(phone.Shell.IsHome);
     }
 
+    [AvaloniaFact]
+    public void A_swipe_that_begins_as_the_second_of_two_taps_at_the_edge_goes_back_and_does_not_zoom()
+    {
+        var phone = PhoneWithBackSwipe(HydrantenModule.HelperId);
+        var karte = Assert.IsType<HydrantenkarteViewModel>(phone.Shell.Current);
+        PhoneRender.SettleUntil(() => karte.Map.Center is not null);
+        var zoom = karte.Map.Zoom;
+
+        var tap = phone.Window.TouchBegin(new Point(8, Y));
+        phone.Window.TouchEnd(tap, new Point(8, Y));
+        var finger = phone.Window.TouchBegin(new Point(8, Y));
+        phone.Window.TouchMove(finger, new Point(30, Y + 4));
+        phone.Window.TouchMove(finger, new Point(300, Y + 12));
+        phone.Window.TouchEnd(finger, new Point(300, Y + 12));
+        PhoneRender.Settle();
+
+        Assert.True(phone.Shell.IsHome);
+        Assert.Equal(zoom, karte.Map.Zoom, precision: 6);
+    }
+
+    [AvaloniaFact]
+    public void Two_taps_at_the_edge_of_the_map_zoom_and_do_not_go_back()
+    {
+        var phone = PhoneWithBackSwipe(HydrantenModule.HelperId);
+        var karte = Assert.IsType<HydrantenkarteViewModel>(phone.Shell.Current);
+        PhoneRender.SettleUntil(() => karte.Map.Center is not null);
+        var zoom = karte.Map.Zoom;
+
+        var tap = phone.Window.TouchBegin(new Point(8, Y));
+        phone.Window.TouchEnd(tap, new Point(8, Y));
+        var again = phone.Window.TouchBegin(new Point(8, Y));
+        phone.Window.TouchEnd(again, new Point(8, Y));
+        PhoneRender.Settle();
+
+        Assert.False(phone.Shell.IsHome);
+        Assert.True(karte.Map.Zoom > zoom);
+    }
+
+    [AvaloniaFact]
+    public void A_second_tap_at_the_edge_dragged_down_zooms_and_does_not_swipe()
+    {
+        var phone = PhoneWithBackSwipe(HydrantenModule.HelperId);
+        var karte = Assert.IsType<HydrantenkarteViewModel>(phone.Shell.Current);
+        PhoneRender.SettleUntil(() => karte.Map.Center is not null);
+        var zoom = karte.Map.Zoom;
+
+        var tap = phone.Window.TouchBegin(new Point(8, Y));
+        phone.Window.TouchEnd(tap, new Point(8, Y));
+        var finger = phone.Window.TouchBegin(new Point(8, Y));
+        phone.Window.TouchMove(finger, new Point(10, Y + 30));
+        phone.Window.TouchMove(finger, new Point(40, Y + 90));
+        PhoneRender.Settle();
+
+        Assert.Null(Named<Border>(phone, "PageSurface").RenderTransform);
+        Assert.True(Math.Abs(karte.Map.Zoom - zoom) > 0.1);
+
+        phone.Window.TouchEnd(finger, new Point(40, Y + 90));
+        PhoneRender.Settle();
+        Assert.False(phone.Shell.IsHome);
+    }
+
     private static PhoneRender PhoneWithBackSwipe(string? helperId, bool reduceMotion = true)
     {
         var phone = new PhoneRender();
