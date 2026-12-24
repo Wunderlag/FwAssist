@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - claude/project-thread-8j0z27
+      - claude/project-thread-gluorz
   workflow_dispatch:
 
 permissions: {}
