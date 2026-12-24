@@ -14,13 +14,17 @@ namespace FwAssist.Ui.Map;
 /// <summary>
 /// An offline map: the tiles of a Kartenpaket around <see cref="Center"/> at <see cref="Zoom"/>,
 /// turned by <see cref="Rotation"/>. Dragging pans, the wheel and a pinch zoom towards the pointer,
-/// a pinch without steps, following the fingers;
+/// a pinch without steps, following the fingers; a double tap zooms a level in, and a second tap
+/// that stays down and drags zooms with one finger, down for closer;
 /// twisting two fingers, Shift+wheel and Shift+arrow turn it. The control never changes its own
 /// view; it reports each pan, zoom or turn through <see cref="ViewChangedCommand"/> and redraws
 /// when the view model hands the new view back.
 /// </summary>
 public sealed class MapCanvasControl : Control
 {
+    /// <summary>A second tap this far down, in pixels, zooms one level in; as far up, one level out.</summary>
+    public const double DragPerZoomLevel = 100;
+
     public static readonly StyledProperty<IMapTileSource?> TileSourceProperty =
         AvaloniaProperty.Register<MapCanvasControl, IMapTileSource?>(nameof(TileSource));
 
@@ -69,12 +73,26 @@ public sealed class MapCanvasControl : Control
     public static readonly StyledProperty<IReadOnlyList<GeoPoint>?> RouteProperty =
         AvaloniaProperty.Register<MapCanvasControl, IReadOnlyList<GeoPoint>?>(nameof(Route));
 
+    /// <summary>
+    /// Places the map has to show together, such as the vehicle and the hydrants offered for it;
+    /// null or empty for none. A new list while the map is on screen moves the map so that all of
+    /// them show, as large as they fit. The view stays the user's after that.
+    /// </summary>
+    public static readonly StyledProperty<IReadOnlyList<GeoPoint>?> OverviewProperty =
+        AvaloniaProperty.Register<MapCanvasControl, IReadOnlyList<GeoPoint>?>(nameof(Overview));
+
     /// <summary>Draws the map in <see cref="MapStyle.Night"/> instead of <see cref="MapStyle.Day"/>.</summary>
     public static readonly StyledProperty<bool> IsNightProperty =
         AvaloniaProperty.Register<MapCanvasControl, bool>(nameof(IsNight));
 
     public static readonly StyledProperty<ICommand?> TappedCommandProperty =
         AvaloniaProperty.Register<MapCanvasControl, ICommand?>(nameof(TappedCommand));
+
+    /// <summary>
+    /// How long a tap waits for a second one before it counts as a tap: long enough for a quick
+    /// double tap, short enough that a hydrant's card still opens at once.
+    /// </summary>
+    public static readonly TimeSpan DoubleTapWait = TimeSpan.FromMilliseconds(250);
 
     // An arrow key moves the map by a fifth of a tile.
     private const double PanStep = WebMercator.TileSizePixels / 5.0;
@@ -88,6 +106,9 @@ public sealed class MapCanvasControl : Control
     // Two fingers that only pinch still turn a little against each other; less than this is no turn.
     private const double TwistSlop = 10;
 
+    // A second tap lands beside the first, not on it; further away it is a tap of its own.
+    private const double DoubleTapSlop = 40;
+
     // The closest zoom a short route is shown at: closer, there is no street left to know it by.
     private const int RouteMaxZoom = 19;
 
@@ -96,6 +117,9 @@ public sealed class MapCanvasControl : Control
 
     // The room a route's points need around them: the start's pin stands 48 px above its point.
     private static readonly Thickness RoutePointRoom = new(24, 52, 24, 12);
+
+    // The room the places of an overview need: a numbered flag stands above and right of its point.
+    private static readonly Thickness OverviewPointRoom = new(24, 52, 56, 12);
 
     private readonly MapTileCache _tiles = new();
 
@@ -110,6 +134,17 @@ public sealed class MapCanvasControl : Control
     private double _pinchStartRotation;
     private double? _pinchStartAngle;
     private bool _twisting;
+
+    // A tap that still waits for a second one: where it was, on screen and on the map.
+    private (Point Screen, GeoPoint Geo)? _pendingTap;
+    private ITimer? _tapWait;
+
+    // Counts the taps that waited, so the timer of one already sent or forgotten is told apart.
+    private int _tapRun;
+
+    // Where a second tap went down and the zoom it found; null unless one finger zooms.
+    private Point? _zoomDragStart;
+    private double _zoomDragStartZoom;
 
     static MapCanvasControl()
     {
@@ -173,6 +208,15 @@ public sealed class MapCanvasControl : Control
         set => SetValue(RouteProperty, value);
     }
 
+    public IReadOnlyList<GeoPoint>? Overview
+    {
+        get => GetValue(OverviewProperty);
+        set => SetValue(OverviewProperty, value);
+    }
+
+    /// <summary>The clock a tap waits for its second one by; a test moves it by hand.</summary>
+    public TimeProvider Clock { get; set; } = TimeProvider.System;
+
     public bool IsNight
     {
         get => GetValue(IsNightProperty);
@@ -192,7 +236,10 @@ public sealed class MapCanvasControl : Control
         set => SetValue(ViewChangedCommandProperty, value);
     }
 
-    /// <summary>Invoked with the <see cref="GeoPoint"/> under a tap or click that did not pan.</summary>
+    /// <summary>
+    /// Invoked with the <see cref="GeoPoint"/> under a tap or click that did not pan, once
+    /// <see cref="DoubleTapWait"/> has passed without a second one.
+    /// </summary>
     public ICommand? TappedCommand
     {
         get => GetValue(TappedCommandProperty);
@@ -234,6 +281,7 @@ public sealed class MapCanvasControl : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        ForgetTap();
         _tiles.Clear();
     }
 
@@ -253,6 +301,11 @@ public sealed class MapCanvasControl : Control
             // Once the card that opens with the route has taken its room from the map.
             Dispatcher.UIThread.Post(ShowRoute, DispatcherPriority.Loaded);
         }
+        else if (change.Property == OverviewProperty && IsLoaded)
+        {
+            // Once the list that opens with it has taken its room from the map.
+            Dispatcher.UIThread.Post(ShowOverview, DispatcherPriority.Loaded);
+        }
         else if (change.Property == IsNightProperty)
         {
             _tiles.UseStyle(IsNight ? MapStyle.Night : MapStyle.Day);
@@ -268,9 +321,24 @@ public sealed class MapCanvasControl : Control
             return;
         }
 
-        _dragStart = e.GetPosition(this);
-        _dragStartCenter = Center;
+        var position = e.GetPosition(this);
         _dragMoved = false;
+        if (_pendingTap is { } first && Math.Abs(position.X - first.Screen.X) <= DoubleTapSlop && Math.Abs(position.Y - first.Screen.Y) <= DoubleTapSlop)
+        {
+            // The second of two taps: it zooms, and the first one was no tap of its own.
+            ForgetTap();
+            _zoomDragStart = position;
+            _zoomDragStartZoom = Zoom;
+        }
+        else
+        {
+            // A press elsewhere, or another finger: what waited was a tap, and no finger zooms alone.
+            SendTap();
+            _zoomDragStart = null;
+            _dragStart = position;
+            _dragStartCenter = Center;
+        }
+
         e.Pointer.Capture(this);
         e.Handled = true;
     }
@@ -279,6 +347,17 @@ public sealed class MapCanvasControl : Control
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnPointerMoved(e);
+        if (_zoomDragStart is { } anchor)
+        {
+            if (_pinchStartZoom is null)
+            {
+                ZoomWithOneFinger(anchor, e.GetPosition(this));
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         if (_dragStart is not { } start || _dragStartCenter is not { } startCenter || _pinchStartZoom is not null)
         {
             return;
@@ -302,16 +381,31 @@ public sealed class MapCanvasControl : Control
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnPointerReleased(e);
+        if (_zoomDragStart is { } anchor)
+        {
+            // Two taps and no drag: one level closer, around the spot tapped.
+            var doubleTapped = !_dragMoved && _pinchStartZoom is null;
+            EndDrag(e.Pointer);
+            if (doubleTapped)
+            {
+                ZoomAt(anchor, Math.Floor(Zoom) + 1);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
         if (_dragStart is null)
         {
             return;
         }
 
-        var tapped = !_dragMoved && _pinchStartZoom is null ? ScreenToGeo(e.GetPosition(this)) : null;
+        var position = e.GetPosition(this);
+        var tapped = !_dragMoved && _pinchStartZoom is null ? ScreenToGeo(position) : null;
         EndDrag(e.Pointer);
-        if (tapped is not null && TappedCommand?.CanExecute(tapped) == true)
+        if (tapped is not null)
         {
-            TappedCommand.Execute(tapped);
+            AwaitSecondTap(position, tapped);
         }
 
         e.Handled = true;
@@ -322,6 +416,7 @@ public sealed class MapCanvasControl : Control
         base.OnPointerCaptureLost(e);
         _dragStart = null;
         _dragStartCenter = null;
+        _zoomDragStart = null;
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
@@ -403,33 +498,128 @@ public sealed class MapCanvasControl : Control
     // the chosen water point's marker and sign, clear of what lies over the map's edges.
     private void ShowRoute()
     {
+        if (Route is { Count: > 1 } route)
+        {
+            ShowAll(route, RoutePointRoom, SelectedWaterPoint);
+        }
+    }
+
+    // Moves the map to the closest zoom at which every place of the overview shows with its marker.
+    private void ShowOverview()
+    {
+        if (Overview is { Count: > 1 } places)
+        {
+            ShowAll(places, OverviewPointRoom, target: null, stepless: true);
+        }
+    }
+
+    // With stepless the zoom ends between two levels, as close as everything still fits.
+    private void ShowAll(IReadOnlyList<GeoPoint> points, Thickness room, WaterPoint? target, bool stepless = false)
+    {
         var size = Bounds.Size;
         var free = new Rect(size).Deflate(RouteInset);
-        if (Route is not { Count: > 1 } route || free.Width <= 0 || free.Height <= 0)
+        if (free.Width <= 0 || free.Height <= 0)
         {
             return;
         }
 
-        var from = route[0];
-        for (var zoom = RouteMaxZoom; zoom >= MapViewport.MinZoom; zoom--)
+        // Where the middle of the map has to be for everything to show at this zoom; null when it does not fit.
+        var from = points[0];
+        GeoPoint? MiddleAt(double zoom)
         {
-            List<Point> course = [.. route.Select(p => MapDrawing.ToScreen(from, zoom, size, p, Rotation))];
+            List<Point> course = [.. points.Select(p => MapDrawing.ToScreen(from, zoom, size, p, Rotation))];
             var box = new Rect(
                 new Point(course.Min(p => p.X), course.Min(p => p.Y)),
-                new Point(course.Max(p => p.X), course.Max(p => p.Y))).Inflate(RoutePointRoom);
-            if (SelectedWaterPoint is { } target)
+                new Point(course.Max(p => p.X), course.Max(p => p.Y))).Inflate(room);
+            if (target is not null)
             {
                 var at = MapDrawing.ToScreen(from, zoom, size, target.Position, Rotation);
                 box = box.Union(WaterPointMarkers.Marker.For(target, WaterPointLayer.SelectedLevelAt(zoom), at, isSelected: true, bare: true).ClearOf(course).Bounds);
             }
 
-            if (box.Width <= free.Width && box.Height <= free.Height)
+            if (box.Width > free.Width || box.Height > free.Height)
             {
-                var middle = new Point(size.Width / 2, size.Height / 2) + (box.Center - free.Center);
-                Report(MapDrawing.ToGeo(from, zoom, size, middle, Rotation), zoom);
-                return;
+                return null;
             }
+
+            var middle = new Point(size.Width / 2, size.Height / 2) + (box.Center - free.Center);
+            return MapDrawing.ToGeo(from, zoom, size, middle, Rotation);
         }
+
+        for (var zoom = RouteMaxZoom; zoom >= MapViewport.MinZoom; zoom--)
+        {
+            if (MiddleAt(zoom) is not { } middle)
+            {
+                continue;
+            }
+
+            // Halving the step between this level and the next: to an eighth of a level is close enough.
+            double best = zoom;
+            for (var step = 0.5; stepless && zoom < RouteMaxZoom && step >= 0.125; step /= 2)
+            {
+                if (MiddleAt(best + step) is { } closer)
+                {
+                    best += step;
+                    middle = closer;
+                }
+            }
+
+            Report(middle, best);
+            return;
+        }
+    }
+
+    // A tap waits for a second one; alone after DoubleTapWait, it is sent on.
+    private void AwaitSecondTap(Point screen, GeoPoint geo)
+    {
+        ForgetTap();
+        _pendingTap = (screen, geo);
+
+        // The timer may fire off the UI thread. A tap sent or forgotten since then has moved the
+        // count on, so a late call does nothing.
+        var run = _tapRun;
+        _tapWait = Clock.CreateTimer(
+            _ => Dispatcher.UIThread.Post(() =>
+            {
+                if (run == _tapRun)
+                {
+                    SendTap();
+                }
+            }),
+            null,
+            DoubleTapWait,
+            Timeout.InfiniteTimeSpan);
+    }
+
+    private void SendTap()
+    {
+        var tapped = _pendingTap?.Geo;
+        ForgetTap();
+        if (tapped is not null && TappedCommand?.CanExecute(tapped) == true)
+        {
+            TappedCommand.Execute(tapped);
+        }
+    }
+
+    private void ForgetTap()
+    {
+        _tapRun++;
+        _pendingTap = null;
+        _tapWait?.Dispose();
+        _tapWait = null;
+    }
+
+    // The second tap stays down and drags: down for closer, up for further, around where it went down.
+    private void ZoomWithOneFinger(Point anchor, Point position)
+    {
+        var dragged = position.Y - anchor.Y;
+        if (!_dragMoved && Math.Abs(dragged) < TapSlop)
+        {
+            return;
+        }
+
+        _dragMoved = true;
+        ZoomAt(anchor, _zoomDragStartZoom + (dragged / DragPerZoomLevel));
     }
 
     private void PanBy(double dx, double dy)
@@ -457,6 +647,9 @@ public sealed class MapCanvasControl : Control
     {
         if (_pinchStartZoom is null)
         {
+            // Two fingers: neither is a tap, and the pinch zooms, not the one finger.
+            ForgetTap();
+            _zoomDragStart = null;
             _pinchStartZoom = Zoom;
             _pinchStartRotation = Rotation;
             _pinchStartAngle = e.Angle;
@@ -495,6 +688,7 @@ public sealed class MapCanvasControl : Control
     {
         _dragStart = null;
         _dragStartCenter = null;
+        _zoomDragStart = null;
         pointer.Capture(null);
     }
 

@@ -122,6 +122,133 @@ public class MapCanvasControlTests
     }
 
     [AvaloniaFact]
+    public void A_tap_is_sent_on_once_no_second_one_followed()
+    {
+        var (window, control, _) = Show(new SolidTiles());
+        var (clock, taps) = CountTaps(control);
+
+        Tap(window, new Point(240, 150));
+        Assert.Empty(taps);
+        clock.Advance(MapCanvasControl.DoubleTapWait);
+        Dispatcher.UIThread.RunJobs();
+
+        var tapped = Assert.Single(taps);
+        Assert.Equal(control.ScreenToGeo(new Point(240, 150)), tapped);
+    }
+
+    [AvaloniaFact]
+    public void Two_taps_zoom_a_level_in_around_the_spot_and_are_no_tap()
+    {
+        var (window, control, viewport) = Show(new SolidTiles());
+        var (clock, taps) = CountTaps(control);
+
+        // The second tap lands a little beside the first, and it is the spot that stays put.
+        var spot = new Point(304, 97);
+        var under = control.ScreenToGeo(spot)!;
+
+        Tap(window, new Point(300, 100));
+        Tap(window, spot);
+        clock.Advance(MapCanvasControl.DoubleTapWait);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(14, viewport.Zoom, precision: 9);
+        Assert.Empty(taps);
+        var after = control.ScreenToGeo(spot)!;
+        Assert.Equal(under.Latitude, after.Latitude, precision: 4);
+        Assert.Equal(under.Longitude, after.Longitude, precision: 4);
+    }
+
+    [AvaloniaFact]
+    public void A_second_tap_held_and_dragged_zooms_with_one_finger()
+    {
+        var (window, control, viewport) = Show(new SolidTiles());
+        var (clock, taps) = CountTaps(control);
+        var spot = new Point(200, 100);
+        var under = control.ScreenToGeo(spot)!;
+        var centre = viewport.Center;
+
+        // Down by half a level's drag: closer by half a level, around the spot tapped.
+        Tap(window, spot);
+        window.MouseDown(spot, MouseButton.Left);
+        window.MouseMove(new Point(200, 100 + (MapCanvasControl.DragPerZoomLevel / 2)), RawInputModifiers.LeftMouseButton);
+        Assert.Equal(13.5, viewport.Zoom, precision: 9);
+        var after = control.ScreenToGeo(spot)!;
+        Assert.Equal(under.Latitude, after.Latitude, precision: 4);
+        Assert.Equal(under.Longitude, after.Longitude, precision: 4);
+
+        // And up past the start: further away. Letting go leaves the zoom and sends no tap.
+        window.MouseMove(new Point(200, 100 - MapCanvasControl.DragPerZoomLevel), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(new Point(200, 100 - MapCanvasControl.DragPerZoomLevel), MouseButton.Left);
+        clock.Advance(MapCanvasControl.DoubleTapWait);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(12, viewport.Zoom, precision: 9);
+        Assert.Empty(taps);
+        Assert.NotEqual(centre, viewport.Center);
+    }
+
+    [AvaloniaFact]
+    public void A_tap_somewhere_else_is_a_tap_of_its_own()
+    {
+        var (window, control, viewport) = Show(new SolidTiles());
+        var (clock, taps) = CountTaps(control);
+
+        Tap(window, new Point(60, 60));
+        Tap(window, new Point(300, 200));
+        Assert.Single(taps);
+        clock.Advance(MapCanvasControl.DoubleTapWait);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(2, taps.Count);
+        Assert.Equal(13, viewport.Zoom, precision: 9);
+    }
+
+    [AvaloniaFact]
+    public void A_tap_after_the_wait_does_not_zoom()
+    {
+        var (window, control, viewport) = Show(new SolidTiles());
+        var (clock, taps) = CountTaps(control);
+
+        Tap(window, new Point(200, 150));
+        clock.Advance(MapCanvasControl.DoubleTapWait);
+        Dispatcher.UIThread.RunJobs();
+        Tap(window, new Point(200, 150));
+        clock.Advance(MapCanvasControl.DoubleTapWait);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(2, taps.Count);
+        Assert.Equal(13, viewport.Zoom, precision: 9);
+    }
+
+    [AvaloniaFact]
+    public void A_new_overview_moves_the_map_so_that_every_place_shows_clear_of_the_buttons()
+    {
+        var (_, control, viewport) = Show(new SolidTiles());
+        GeoPoint[] places =
+        [
+            new(Fuerstenfeldbruck.Latitude + 0.02, Fuerstenfeldbruck.Longitude + 0.03),
+            new(Fuerstenfeldbruck.Latitude + 0.021, Fuerstenfeldbruck.Longitude + 0.034),
+            new(Fuerstenfeldbruck.Latitude + 0.018, Fuerstenfeldbruck.Longitude + 0.031),
+        ];
+
+        control.Overview = places;
+        Dispatcher.UIThread.RunJobs();
+
+        // Closer than before, and each place inside the map with room for its flag, left of the round buttons.
+        Assert.True(viewport.Zoom > 13);
+        Assert.All(places, place =>
+        {
+            var at = MapDrawing.ToScreen(viewport.Center, viewport.Zoom, control.Bounds.Size, place, viewport.Rotation);
+            Assert.InRange(at.X, 8 + 24, 400 - 64 - 56);
+            Assert.InRange(at.Y, 8 + 52, 300 - 48 - 12);
+        });
+
+        // One zoom closer they would no longer fit.
+        var closer = places.Select(p => MapDrawing.ToScreen(viewport.Center, viewport.Zoom + 1, control.Bounds.Size, p, 0)).ToList();
+        Assert.True(closer.Max(p => p.X) - closer.Min(p => p.X) > 400 - 8 - 64 - 24 - 56 || closer.Max(p => p.Y) - closer.Min(p => p.Y) > 300 - 8 - 48 - 52 - 12);
+    }
+
+    [AvaloniaFact]
     public void Moving_without_a_button_held_does_not_pan()
     {
         var (window, _, viewport) = Show(new SolidTiles());
@@ -802,6 +929,22 @@ public class MapCanvasControlTests
         window.Show();
         Dispatcher.UIThread.RunJobs();
         return (window, control, viewport);
+    }
+
+    // The taps the control sends on, by a clock the test moves.
+    private static (FakeTimeProvider Clock, List<GeoPoint> Taps) CountTaps(MapCanvasControl control)
+    {
+        var clock = new FakeTimeProvider();
+        List<GeoPoint> taps = [];
+        control.Clock = clock;
+        control.TappedCommand = new CommunityToolkit.Mvvm.Input.RelayCommand<GeoPoint>(at => taps.Add(at!));
+        return (clock, taps);
+    }
+
+    private static void Tap(Window window, Point at)
+    {
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
     }
 
     private static WaterPoint Hydrant() =>

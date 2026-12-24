@@ -33,6 +33,10 @@
       <Setter Property="HorizontalAlignment" Value="Left" />
       <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
+    <!-- While the vehicle is placed again, its old pin only says where it stood. -->
+    <Style Selector="ItemsControl#FahrzeugPin.alt">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
     <Style Selector="Panel.fzg-pin > PathIcon">
       <Setter Property="Width" Value="23" />
       <Setter Property="Height" Value="18" />
@@ -185,6 +189,7 @@
                             SelectedWaterPoint="{Binding Selected}"
                             WaterPointNumbers="{Binding Nummern}"
                             Route="{Binding Schlauchweg}"
+                            Overview="{Binding Uebersicht}"
                             Center="{Binding Map.Center}"
                             Zoom="{Binding Map.Zoom}"
                             Rotation="{Binding Map.Rotation}"
@@ -236,7 +241,8 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
 
-      <ItemsControl x:Name="FahrzeugPin" ItemsSource="{Binding FahrzeugMarks}" IsHitTestVisible="False">
+      <ItemsControl x:Name="FahrzeugPin" ItemsSource="{Binding FahrzeugMarks}" IsHitTestVisible="False"
+                    Classes.alt="{Binding IsPlacing}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate x:DataType="vm:HydrantenkarteViewModel">
             <map:MapMarkerPanel Center="{Binding Map.Center}" Zoom="{Binding Map.Zoom}" Rotation="{Binding Map.Rotation}" />
@@ -256,6 +262,14 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+
+      <!-- Where FAHRZEUG HIER SETZEN puts the vehicle: the pin stays in the middle and the map is
+           moved under it, so no finger covers the spot. Its tip is the middle of the map. -->
+      <Panel x:Name="ZielPin" Classes="fzg-pin" HorizontalAlignment="Center" VerticalAlignment="Center"
+             IsVisible="{Binding ShowsFahrzeugSetzen}">
+        <Path Data="M20,48 L5.8,26.3 A17,17 0 1 1 34.2,26.3 Z" />
+        <PathIcon Data="{StaticResource FahrzeugIcon}" />
+      </Panel>
 
       <Border x:Name="StatusBanner" Classes="map-banner" VerticalAlignment="Top" HorizontalAlignment="Stretch"
               IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -481,8 +495,11 @@
       </ScrollViewer>
 
       <StackPanel x:Name="Actions" Spacing="8">
-      <!-- The person at the vehicle need not find it on the map; a tap on the map does it too. -->
-      <Button x:Name="FahrzeugHier" Classes="signal" HorizontalAlignment="Stretch"
+      <!-- Under the pin in the middle of the map; a tap on the map does it too. -->
+      <Button x:Name="FahrzeugSetzen" Classes="signal" HorizontalAlignment="Stretch" Content="FAHRZEUG HIER SETZEN"
+              Command="{Binding FahrzeugSetzenCommand}" IsVisible="{Binding ShowsFahrzeugSetzen}" />
+      <!-- The person at the vehicle need not find it on the map. -->
+      <Button x:Name="FahrzeugHier" HorizontalAlignment="Stretch"
               AutomationProperties.Name="Standort übernehmen als Position des Fahrzeugs"
               Command="{Binding FahrzeugHierCommand}" IsVisible="{Binding ShowsFahrzeugHier}">
         <ctl:SilentContent>

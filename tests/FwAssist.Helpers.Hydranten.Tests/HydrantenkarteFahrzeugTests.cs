@@ -342,22 +342,76 @@ public class HydrantenkarteFahrzeugTests
     }
 
     [Fact]
-    public async Task With_a_hydrant_open_while_moving_the_button_gives_way_to_the_pfeil_which_ends_the_search()
+    public async Task Moving_the_vehicle_closes_the_list_and_puts_the_map_on_the_vehicle()
     {
         var vm = await Open();
         vm.TapCommand.Execute(Marktplatz);
         vm.NaechsteHydrantenCommand.Execute(null);
-        vm.FahrzeugVerschiebenCommand.Execute(null);
-        await vm.FahrzeugHierCommand.ExecuteAsync(null);
+        vm.Map.ChangeViewCommand.Execute(new MapViewChange(Daneben, 15));
 
-        vm.WaehleCommand.Execute(vm.Nearest[0]);
-        Assert.False(vm.ShowsFahrzeugHier);
-        await vm.PfeilStartenCommand.ExecuteAsync(null);
+        vm.FahrzeugVerschiebenCommand.Execute(null);
+
+        Assert.True(vm.IsPlacing);
+        Assert.False(vm.HasNearest);
+        Assert.Null(vm.Nummern);
+        Assert.Equal(Marktplatz, vm.Map.Center);
+        Assert.Equal(HydrantenkarteViewModel.CloseZoom, vm.Map.Zoom, precision: 9);
+        Assert.Equal(Marktplatz, vm.Fahrzeug);
+    }
+
+    [Fact]
+    public async Task Fahrzeug_hier_setzen_pins_the_vehicle_under_the_middle_of_the_map_and_keeps_it()
+    {
+        var vm = await Open();
+        Assert.True(vm.ShowsFahrzeugSetzen);
+        vm.Map.ChangeViewCommand.Execute(new MapViewChange(Hier, 18));
+
+        vm.FahrzeugSetzenCommand.Execute(null);
+
+        Assert.Equal(Hier, vm.Fahrzeug);
+        Assert.Equal(Hier, vm.Map.Center);
+        Assert.Equal(18, vm.Map.Zoom, precision: 9);
+        Assert.False(vm.IsPlacing);
+        Assert.False(vm.ShowsFahrzeugSetzen);
+        Assert.False(vm.FahrzeugSetzenCommand.CanExecute(null));
+        Assert.Equal(HydrantenkarteViewModel.Persisted(Hier), _settings.Get(HydrantenkarteViewModel.FahrzeugKey));
+    }
+
+    [Fact]
+    public async Task A_moved_vehicle_is_set_where_the_map_was_moved_to_and_stays_when_cancelled()
+    {
+        var vm = await Open();
+        vm.TapCommand.Execute(Marktplatz);
+
+        vm.FahrzeugVerschiebenCommand.Execute(null);
+        vm.Map.ChangeViewCommand.Execute(new MapViewChange(Daneben, vm.Map.Zoom));
+        vm.VerschiebenAbbrechenCommand.Execute(null);
+        Assert.Equal(Marktplatz, vm.Fahrzeug);
+        Assert.False(vm.IsPlacing);
+
+        vm.FahrzeugVerschiebenCommand.Execute(null);
+        Assert.Equal(Marktplatz, vm.Map.Center);
+        vm.Map.ChangeViewCommand.Execute(new MapViewChange(Daneben, vm.Map.Zoom));
+        vm.FahrzeugSetzenCommand.Execute(null);
+
+        Assert.Equal(Daneben, vm.Fahrzeug);
+        Assert.Equal(Daneben, new HydrantenkarteViewModel(_library, _settings).Fahrzeug);
+    }
+
+    [Fact]
+    public async Task Fahrzeug_hier_setzen_ends_a_running_search_for_the_phone()
+    {
+        var vm = await Open();
+        await vm.FahrzeugHierCommand.ExecuteAsync(null);
+        vm.Map.ChangeViewCommand.Execute(new MapViewChange(Marktplatz, 18));
+
+        vm.FahrzeugSetzenCommand.Execute(null);
         Fix(Hier, 5);
 
-        Assert.True(vm.HasPfeil);
-        Assert.False(vm.SetztFahrzeug);
         Assert.Equal(Marktplatz, vm.Fahrzeug);
+        Assert.False(vm.SetztFahrzeug);
+        Assert.False(_location.IsRunning);
+        Assert.Null(vm.Status);
     }
 
     // Android hands out a position up to half a minute old at once: the vehicle may still have been driving.
@@ -555,6 +609,25 @@ public class HydrantenkarteFahrzeugTests
         Assert.True(vm.ShowsFahrzeugHier);
         Assert.True(vm.FahrzeugHierCommand.CanExecute(null));
         Assert.Contains(nameof(HydrantenkarteViewModel.ShowsFahrzeugHier), heard);
+        Assert.True(canExecuteChanged > 0, "The button is not told that it can be tapped now.");
+    }
+
+    [Fact]
+    public async Task The_pin_in_the_middle_and_its_button_come_with_the_first_kartenpaket()
+    {
+        var vm = new HydrantenkarteViewModel(_library, _settings);
+        Assert.False(vm.ShowsFahrzeugSetzen);
+        Assert.False(vm.FahrzeugSetzenCommand.CanExecute(null));
+        var heard = new List<string?>();
+        vm.PropertyChanged += (_, e) => heard.Add(e.PropertyName);
+        var canExecuteChanged = 0;
+        vm.FahrzeugSetzenCommand.CanExecuteChanged += (_, _) => canExecuteChanged++;
+
+        await _library.InstallAsync(FakeRegionPackLibrary.Pack("ffb", "Landkreis Fürstenfeldbruck"));
+
+        Assert.True(vm.ShowsFahrzeugSetzen);
+        Assert.True(vm.FahrzeugSetzenCommand.CanExecute(null));
+        Assert.Contains(nameof(HydrantenkarteViewModel.ShowsFahrzeugSetzen), heard);
         Assert.True(canExecuteChanged > 0, "The button is not told that it can be tapped now.");
     }
 }

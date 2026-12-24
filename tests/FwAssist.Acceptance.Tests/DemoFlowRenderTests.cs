@@ -2563,12 +2563,26 @@ public class DemoFlowRenderTests
         Assert.True(hier.Bounds.Height >= 48, "STANDORT ÜBERNEHMEN is lower than 48.");
         Assert.Equal(["STANDORT ÜBERNEHMEN"], VisibleTexts(hier));
         Assert.False(Named(phone, "CancelMove").IsEffectivelyVisible);
+
+        // Or the map is moved under the pin in its middle, whose tip is the spot FAHRZEUG HIER SETZEN takes.
+        var setzen = (Button)Named(phone, "FahrzeugSetzen");
+        Assert.True(setzen.IsEffectivelyVisible);
+        Assert.True(setzen.Bounds.Height >= 48, "FAHRZEUG HIER SETZEN is lower than 48.");
+        var ziel = Named(phone, "ZielPin");
+        var map = Named(phone, "Map");
+        Assert.True(ziel.IsEffectivelyVisible);
+        var tip = ziel.TranslatePoint(new Point(ziel.Bounds.Width / 2, ziel.Bounds.Height / 2), map);
+        Assert.NotNull(tip);
+        Assert.Equal(map.Bounds.Width / 2, tip.Value.X, precision: 0);
+        Assert.Equal(map.Bounds.Height / 2, tip.Value.Y, precision: 0);
         phone.Capture("hydrantenkarte-fahrzeug-setzen.png");
         var icon = hier.GetVisualDescendants().OfType<PathIcon>().Single().Data;
 
         vm.TapCommand.Execute(FictionalRegionPack.Musterstrasse1);
         PhoneRender.Settle();
         Assert.False(hier.IsEffectivelyVisible);
+        Assert.False(setzen.IsEffectivelyVisible);
+        Assert.False(ziel.IsEffectivelyVisible);
 
         // The pin shows what the button showed: that is what tells the two belong together.
         Assert.Same(icon, Named(phone, "FahrzeugPin").GetVisualDescendants().OfType<PathIcon>().Single().Data);
@@ -2577,7 +2591,16 @@ public class DemoFlowRenderTests
         PhoneRender.Settle();
         Assert.True(hier.IsEffectivelyVisible);
         Assert.True(Named(phone, "CancelMove").IsEffectivelyVisible);
+        Assert.True(setzen.IsEffectivelyVisible);
+        Assert.True(ziel.IsEffectivelyVisible);
         phone.Capture("hydrantenkarte-fahrzeug-verschieben.png");
+
+        // The map is dragged, the pin stays, and the vehicle is set under it.
+        vm.Map.ChangeViewCommand.Execute(new MapViewChange(new GeoPoint(FictionalRegionPack.Musterstrasse1.Latitude, FictionalRegionPack.Musterstrasse1.Longitude + 0.0005), vm.Map.Zoom));
+        PhoneRender.Settle();
+        phone.Capture("hydrantenkarte-fahrzeug-verschoben.png");
+        setzen.Command!.Execute(null);
+        Assert.Equal(vm.Map.Center, vm.Fahrzeug);
     }
 
     [AvaloniaFact]
