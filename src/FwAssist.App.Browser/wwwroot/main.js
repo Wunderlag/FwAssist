@@ -398,6 +398,12 @@ async function report() {
   let settings = 0;
   try { settings = (localStorage.getItem('fwassist.settings') ?? '').length + (localStorage.getItem('fwassist.device-only') ?? '').length; } catch { /* blocked */ }
   add('Einstellungen', `${settings} Zeichen`);
+  const { follow, frames } = state;
+  add('Scrollen', frames.count === 0 ? 'noch nicht gemessen (erst mit dem Finger scrollen)'
+    : `${Math.round(frames.count / frames.ms * 1000)} Bilder je Sekunde über ${sec(frames.ms)}, ${frames.late} von ${frames.count} verspätet, längste Pause ${Math.round(frames.worst)} ms`);
+  add('Finger folgen', (follow.on ? 'im selben Bild' : 'ein Bild später (aus)')
+    + (follow.moves > 0 ? `, ${follow.moves} Bewegungen, im Mittel ${(follow.ms / follow.moves).toFixed(1).replace('.', ',')} ms, längste ${Math.round(follow.worst)} ms` : '')
+    + (follow.error ? ', ' + follow.error : ''));
   add('Fehler', state.errors.length === 0 ? 'keine' : '\n' + state.errors.join('\n'));
   add('Gerät', navigator.userAgent);
   add('Bildschirm', `${innerWidth} × ${innerHeight}, Faktor ${devicePixelRatio}`);
@@ -547,6 +553,81 @@ $('diag-reset').addEventListener('click', async () => {
   }
 });
 
+// ---- A list that keeps up with the finger ----
+
+// Avalonia reads a finger's move in a task of its own. The browser runs that task after it has
+// drawn the frame, so the list is one frame behind the finger. Here the move is read and laid out
+// at once, before the frame. Both calls go into Avalonia's and the app's .NET side; when
+// Avalonia renames its own, this does nothing and the list trails as before.
+state.follow = { on: false, moves: 0, ms: 0, worst: 0 };
+
+// What STATUS says about scrolling: the frames the browser gave while a finger was on the glass
+// and for a second and a half after, which covers the run-out.
+state.frames = { count: 0, ms: 0, late: 0, worst: 0 };
+{
+  let until = 0;
+  let last = null;
+  const frame = now => {
+    if (last !== null) {
+      const gap = now - last;
+      state.frames.count++;
+      state.frames.ms += gap;
+      if (gap > 25) state.frames.late++;
+      state.frames.worst = Math.max(state.frames.worst, gap);
+    }
+    last = now;
+    if (performance.now() < until) requestAnimationFrame(frame);
+    else last = null;
+  };
+  const watch = e => {
+    if (e.pointerType !== 'touch') return;
+    const running = performance.now() < until;
+    until = e.type === 'pointerdown' ? Infinity : performance.now() + 1500;
+    if (!running) requestAnimationFrame(frame);
+  };
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel']) addEventListener(type, watch, true);
+}
+
+async function followFinger(runtime) {
+  try {
+    const avalonia = (await runtime.getAssemblyExports('Avalonia.Browser.dll')).Avalonia?.Browser?.Interop?.InputHelper;
+    const pump = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName)).FwAssist?.App?.Browser?.BrowserFramePump;
+    if (typeof avalonia?.FlushInputSync !== 'function' || typeof pump?.Run !== 'function') return;
+    state.follow.on = true;
+    let pumped = false;
+    let recent = 0;
+    // On the window, so Avalonia's own listener on its element has queued the move already.
+    addEventListener('pointermove', e => {
+      // Once a frame: on a phone that cannot keep up, the moves in between wait for Avalonia's own
+      // task and are laid out together, as before.
+      if (e.pointerType !== 'touch' || !state.follow.on || pumped) return;
+      pumped = true;
+      requestAnimationFrame(() => { pumped = false; });
+      const begun = performance.now();
+      try {
+        avalonia.FlushInputSync();
+        pump.Run();
+      } catch (error) {
+        state.follow.on = false;
+        state.follow.error = String(error);
+      }
+      const took = performance.now() - begun;
+      state.follow.moves++;
+      state.follow.ms += took;
+      state.follow.worst = Math.max(state.follow.worst, took);
+      // A phone that needs most of a frame for this loses frames instead of gaining one: back to
+      // Avalonia's own way for the rest of this start.
+      recent = recent * 0.9 + took * 0.1;
+      if (state.follow.moves >= 30 && recent > 8) {
+        state.follow.on = false;
+        state.follow.error = 'abgeschaltet, das Gerät braucht dafür zu lange';
+      }
+    });
+  } catch (error) {
+    state.follow.error = String(error);
+  }
+}
+
 // ---- Start ----
 
 let saveTimer;
@@ -571,6 +652,8 @@ try {
       setTimeout(() => { $('boot').style.display = 'none'; }, 300);
     }
   }).observe($('out'), { childList: true, subtree: true });
+
+  followFinger(runtime);
 
   $('boot-status').textContent = 'App startet …';
   await runtime.runMain(runtime.getConfig().mainAssemblyName, [location.origin + location.pathname]);
