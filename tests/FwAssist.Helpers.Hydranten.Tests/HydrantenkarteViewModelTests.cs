@@ -1567,6 +1567,34 @@ public class HydrantenkarteViewModelTests
         Assert.False(vm.TryGoBack());
     }
 
+    // A Back that is shown before it happens asks first: each of the three alone is something to close.
+    [Fact]
+    public async Task The_page_has_something_for_back_to_close_while_the_sources_a_hydrant_or_the_pfeil_is_open()
+    {
+        var (vm, _) = await OpenWithLocation(North(30));
+        vm.TapCommand.Execute(Marktplatz);
+        Assert.False(vm.CanGoBack);
+
+        vm.QuellenZeigenCommand.Execute(null);
+        Assert.False(vm.HasSelected);
+        Assert.True(vm.CanGoBack);
+
+        vm.QuellenZeigenCommand.Execute(null);
+        Assert.False(vm.CanGoBack);
+
+        vm.TapCommand.Execute(North(30).Position);
+        Assert.True(vm.HasSelected);
+        Assert.True(vm.CanGoBack);
+
+        await vm.PfeilStartenCommand.ExecuteAsync(null);
+        Assert.True(vm.HasPfeil);
+        Assert.True(vm.CanGoBack);
+
+        Assert.True(vm.TryGoBack());
+        Assert.True(vm.TryGoBack());
+        Assert.False(vm.CanGoBack);
+    }
+
     // #261: the result is the biggest text, the B-Schläuche and the Luftlinie under it.
     [Fact]
     public void A_row_with_a_schlauchweg_leads_with_it_and_says_the_rest_under_it()
