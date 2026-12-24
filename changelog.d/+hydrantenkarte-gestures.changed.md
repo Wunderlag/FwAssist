@@ -1,0 +1,1 @@
+The Hydrantenkarte zooms on a double tap and with one finger on a second tap that is held and dragged, shows the vehicle and the nearest hydrants together when their list opens and again when a hydrant's card closes, and places the vehicle under a pin that stays in the middle while the map is moved, with FZG VERSCHIEBEN closing the list.

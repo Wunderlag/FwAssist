@@ -254,6 +254,49 @@ public class HydrantenkarteViewModelTests
     }
 
     [Fact]
+    public async Task The_list_of_the_nearest_shows_the_vehicle_and_its_hydrants_on_the_map_together()
+    {
+        var vm = await Open(North(2), North(40), North(300));
+        vm.TapCommand.Execute(Marktplatz);
+        Assert.Null(vm.Uebersicht);
+
+        vm.NaechsteHydrantenCommand.Execute(null);
+
+        Assert.Equal([Marktplatz, .. vm.Nearest.Select(r => r.Point.Position)], vm.Uebersicht);
+    }
+
+    [Fact]
+    public async Task Closing_a_hydrant_chosen_from_the_list_shows_all_of_the_list_on_the_map_again()
+    {
+        var vm = await Open(North(2), North(40));
+        vm.TapCommand.Execute(Marktplatz);
+        vm.NaechsteHydrantenCommand.Execute(null);
+        var first = vm.Uebersicht;
+        vm.WaehleCommand.Execute(vm.Nearest[1]);
+        Assert.Same(first, vm.Uebersicht);
+
+        vm.KarteSchliessenCommand.Execute(null);
+
+        // A list of its own, so the map moves again though the places are the same.
+        Assert.NotSame(first, vm.Uebersicht);
+        Assert.Equal(first, vm.Uebersicht);
+    }
+
+    [Fact]
+    public async Task Closing_a_hydrant_opened_on_the_bare_map_leaves_the_map_where_it_is()
+    {
+        var near = North(2);
+        var vm = await Open(near);
+        vm.TapCommand.Execute(Marktplatz);
+        vm.TapCommand.Execute(near.Position);
+        Assert.True(vm.HasSelected);
+
+        vm.KarteSchliessenCommand.Execute(null);
+
+        Assert.Null(vm.Uebersicht);
+    }
+
+    [Fact]
     public async Task Closing_a_hydrant_chosen_from_the_list_brings_the_list_and_its_numbers_back()
     {
         var vm = await Open(North(2), North(40));

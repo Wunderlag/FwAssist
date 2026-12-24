@@ -13,8 +13,8 @@ using FwAssist.Core.Map;
 namespace FwAssist.Helpers.Hydranten;
 
 /// <summary>
-/// The Hydranten on the offline map, the vehicle that gets the water, pinned on it by a tap or
-/// where the phone is, and the hydrants nearest to that pin with the B-Schläuche each takes. Every
+/// The Hydranten on the offline map, the vehicle that gets the water, pinned on it by a tap, under
+/// the pin in the middle of the map or where the phone is, and the hydrants nearest to that pin with the B-Schläuche each takes. Every
 /// distance starts at the vehicle, never at the phone's live position. The one exception is the
 /// <see cref="RichtungspfeilViewModel"/>, which guides from the phone's live position to the chosen
 /// hydrant. The pin is kept in <see cref="IHelperSettings"/>, so it survives the process being
@@ -67,7 +67,7 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
 
     public const string NoPackForFahrzeugText = "Kein Kartenpaket für die Fahrzeugposition. Kartenpakete unter Einstellungen laden.";
 
-    public const string PlacingText = "Fahrzeug setzen, das das Wasser bekommt: tippe auf die Karte.";
+    public const string PlacingText = "Fahrzeug setzen, das das Wasser bekommt: Karte unter die Markierung schieben oder auf die Karte tippen.";
 
     /// <summary>Said by a screen reader once STANDORT ÜBERNEHMEN has set the vehicle.</summary>
     public const string GesetztText = "Fahrzeug gesetzt.";
@@ -223,7 +223,9 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     [NotifyPropertyChangedFor(nameof(ShowsAbbrechen))]
     [NotifyPropertyChangedFor(nameof(ShowsActions))]
     [NotifyPropertyChangedFor(nameof(ShowsFahrzeugHier))]
+    [NotifyPropertyChangedFor(nameof(ShowsFahrzeugSetzen))]
     [NotifyCanExecuteChangedFor(nameof(FahrzeugHierCommand))]
+    [NotifyCanExecuteChangedFor(nameof(FahrzeugSetzenCommand))]
     [NotifyCanExecuteChangedFor(nameof(NaechsteHydrantenCommand))]
     [NotifyCanExecuteChangedFor(nameof(FahrzeugVerschiebenCommand))]
     [NotifyCanExecuteChangedFor(nameof(VerschiebenAbbrechenCommand))]
@@ -269,7 +271,9 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     [NotifyPropertyChangedFor(nameof(ShowsActions))]
     [NotifyPropertyChangedFor(nameof(ShowsPfeil))]
     [NotifyPropertyChangedFor(nameof(ShowsFahrzeugHier))]
+    [NotifyPropertyChangedFor(nameof(ShowsFahrzeugSetzen))]
     [NotifyCanExecuteChangedFor(nameof(FahrzeugHierCommand))]
+    [NotifyCanExecuteChangedFor(nameof(FahrzeugSetzenCommand))]
     [NotifyCanExecuteChangedFor(nameof(PfeilStartenCommand))]
     private WaterPoint? _selected;
 
@@ -325,6 +329,14 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     [NotifyPropertyChangedFor(nameof(Nummern))]
     private IReadOnlyList<HydrantRow> _nearest = [];
 
+    /// <summary>
+    /// What the map has to show together: the vehicle and the hydrants offered for it. A new list
+    /// moves the map there, when the list opens and when a hydrant's card closes back to it; null
+    /// before the first one.
+    /// </summary>
+    [ObservableProperty]
+    private IReadOnlyList<GeoPoint>? _uebersicht;
+
     /// <summary>Why the hydrants could not be read, in German; null when they could.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Status))]
@@ -350,7 +362,14 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     /// STANDORT ÜBERNEHMEN in the bar: the vehicle is being placed on a map and the platform can
     /// tell where the phone is. Not over a hydrant's card, whose one action is the Pfeil (#261).
     /// </summary>
-    public bool ShowsFahrzeugHier => IsPlacing && !HasSelected && CanGuide && HasMap;
+    public bool ShowsFahrzeugHier => ShowsFahrzeugSetzen && CanGuide;
+
+    /// <summary>
+    /// FAHRZEUG HIER SETZEN in the bar and the pin in the middle of the map: the vehicle is being
+    /// placed on a map. The map is moved under the pin, which a finger does not cover as a tap would.
+    /// Not over a hydrant's card, whose one action is the Pfeil (#261).
+    /// </summary>
+    public bool ShowsFahrzeugSetzen => IsPlacing && !HasSelected && HasMap;
 
     /// <summary>PFEIL ZUM HYDRANTEN in the bar: a hydrant is open and the platform can tell where the phone is (#261).</summary>
     public bool ShowsPfeil => HasSelected && CanGuide;
@@ -528,16 +547,7 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
 
         if (IsPlacing)
         {
-            SetzeFahrzeug(at);
-
-            // The map is on the pin now; a late fix of the search on opening must not pull it away,
-            // nor one of STANDORT ÜBERNEHMEN replace what the user tapped.
-            if (IsLocatingQuietly)
-            {
-                CancelLocate(stop: true);
-            }
-
-            VerwerfeFahrzeugSuche();
+            Platziere(at);
             return;
         }
 
@@ -550,6 +560,25 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
         {
             KarteSchliessen();
         }
+    }
+
+    /// <summary>FAHRZEUG HIER SETZEN: the vehicle is pinned under the pin in the middle of the map.</summary>
+    [RelayCommand(CanExecute = nameof(ShowsFahrzeugSetzen))]
+    private void FahrzeugSetzen() => Platziere(Map.Center);
+
+    // The user's own choice of the spot, by a tap or under the pin in the middle.
+    private void Platziere(GeoPoint at)
+    {
+        SetzeFahrzeug(at);
+
+        // The map is on the pin now; a late fix of the search on opening must not pull it away,
+        // nor one of STANDORT ÜBERNEHMEN replace what the user chose.
+        if (IsLocatingQuietly)
+        {
+            CancelLocate(stop: true);
+        }
+
+        VerwerfeFahrzeugSuche();
     }
 
     private void SetzeFahrzeug(GeoPoint at)
@@ -623,9 +652,23 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
 
     private bool CanVerschieben => HasFahrzeug && !IsPlacing;
 
-    /// <summary>The next tap moves the vehicle.</summary>
+    /// <summary>
+    /// The vehicle is placed again. The map goes to where it stands, close enough to tell one spot
+    /// from the next, so the pin in the middle starts on it and the map is moved from there. The list of the nearest closes: it was measured from
+    /// the spot the vehicle is about to leave.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanVerschieben))]
-    private void FahrzeugVerschieben() => IsPlacing = true;
+    private void FahrzeugVerschieben()
+    {
+        if (Fahrzeug is not { } from)
+        {
+            return;
+        }
+
+        Nearest = [];
+        IsPlacing = true;
+        Map.ChangeViewCommand.Execute(new MapViewChange(from, Math.Max(Map.Zoom, CloseZoom)));
+    }
 
     /// <summary>Leaves the vehicle where it was; without one yet, ends the search for its position.</summary>
     [RelayCommand(CanExecute = nameof(ShowsAbbrechen))]
@@ -687,6 +730,7 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
             .Take(RoutedCandidates)
             .ToList();
         Nearest = Numbered(candidates);
+        ZeigeUebersicht(from, Nearest);
         Routing = RouteListAsync(from, candidates, ++_listRun);
     }
 
@@ -715,13 +759,23 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
             .ThenBy(r => r.WegMetres ?? r.Metres));
         if (HasNearest)
         {
+            // Measured along the ways, other hydrants may be the nearest: only then the map moves again.
+            var others = measured.Any(m => !Nearest.Any(n => ReferenceEquals(n.Point, m.Point)));
             Nearest = measured;
+            if (others)
+            {
+                ZeigeUebersicht(from, measured);
+            }
         }
         else if (_listBehindCard.Count > 0)
         {
             _listBehindCard = measured;
         }
     }
+
+    // Moves the map to the vehicle and the hydrants of the list.
+    private void ZeigeUebersicht(GeoPoint from, IReadOnlyList<HydrantRow> rows) =>
+        Uebersicht = [from, .. rows.Select(r => r.Point.Position)];
 
     // The card's distance: the Luftlinie at once, the Schlauchweg once measured.
     private void UpdateStrecke(HydrantRow? known = null)
@@ -1244,6 +1298,11 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
         var list = _listBehindCard;
         Selected = null;
         Nearest = list;
+        if (list.Count > 0 && Fahrzeug is { } from)
+        {
+            // The map was on the one hydrant and its Schlauchweg; the list is about all of them again.
+            ZeigeUebersicht(from, list);
+        }
     }
 
     // Whether the heading or the Lage line already says this row of the card.
@@ -1281,7 +1340,9 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
         Map.ShowAll(_packs, centerOnPacks: Fahrzeug is null);
         OnPropertyChanged(nameof(HasMap));
         OnPropertyChanged(nameof(ShowsFahrzeugHier));
+        OnPropertyChanged(nameof(ShowsFahrzeugSetzen));
         FahrzeugHierCommand.NotifyCanExecuteChanged();
+        FahrzeugSetzenCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(StatusActionLabel));
         Loading = _maps is null ? Task.CompletedTask : LoadHydrantsAsync(_maps, _packs, ++_generation);
