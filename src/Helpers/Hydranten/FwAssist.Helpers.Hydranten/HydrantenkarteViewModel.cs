@@ -69,6 +69,9 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
 
     public const string PlacingText = "Fahrzeug setzen, das das Wasser bekommt: Karte unter die Markierung schieben oder auf die Karte tippen.";
 
+    /// <summary>Said while a vehicle already set is moved: only the button sets it, no tap.</summary>
+    public const string MovingText = "Fahrzeug verschieben: Karte unter die Markierung schieben, dann FAHRZEUG HIER SETZEN.";
+
     /// <summary>Said by a screen reader once STANDORT ÜBERNEHMEN has set the vehicle.</summary>
     public const string GesetztText = "Fahrzeug gesetzt.";
 
@@ -468,6 +471,7 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
         ?? StandortMeldung
         ?? (!HasMap ? NoMapText :
             Fahrzeug is { } e && !_packs.Any(p => p.Info.Covers(e)) ? NoPackForFahrzeugText :
+            IsPlacing && HasFahrzeug ? MovingText :
             IsPlacing ? PlacingText :
             null);
 
@@ -536,7 +540,10 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
         return string.Create(CultureInfo.InvariantCulture, $"{point.Latitude:R},{point.Longitude:R}");
     }
 
-    /// <summary>A tap on the map: sets the vehicle while placing, otherwise opens the hydrant under it.</summary>
+    /// <summary>
+    /// A tap on the map: sets the first vehicle while placing, does nothing while one is moved,
+    /// otherwise opens the hydrant under it.
+    /// </summary>
     [RelayCommand]
     private void Tap(GeoPoint? at)
     {
@@ -547,7 +554,13 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
 
         if (IsPlacing)
         {
-            Platziere(at);
+            // A vehicle being moved is set by FAHRZEUG HIER SETZEN alone: a finger that only meant
+            // to move the map must not put it somewhere else.
+            if (!HasFahrzeug)
+            {
+                Platziere(at);
+            }
+
             return;
         }
 

@@ -495,7 +495,7 @@
       </ScrollViewer>
 
       <StackPanel x:Name="Actions" Spacing="8">
-      <!-- Under the pin in the middle of the map; a tap on the map does it too. -->
+      <!-- Under the pin in the middle of the map; a tap on the map sets the first vehicle too. -->
       <Button x:Name="FahrzeugSetzen" Classes="signal" HorizontalAlignment="Stretch" Content="FAHRZEUG HIER SETZEN"
               Command="{Binding FahrzeugSetzenCommand}" IsVisible="{Binding ShowsFahrzeugSetzen}" />
       <!-- The person at the vehicle need not find it on the map. -->

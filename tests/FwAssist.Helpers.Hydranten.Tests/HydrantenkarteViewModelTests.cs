@@ -388,7 +388,7 @@ public class HydrantenkarteViewModelTests
     }
 
     [Fact]
-    public async Task Verschieben_lets_the_next_tap_move_the_vehicle_and_clears_the_old_list()
+    public async Task Verschieben_moves_the_vehicle_by_the_button_alone_and_clears_the_old_list()
     {
         var vm = await Open(North(2));
         vm.TapCommand.Execute(Marktplatz);
@@ -399,8 +399,17 @@ public class HydrantenkarteViewModelTests
         Assert.True(vm.ShowsAbbrechen);
         Assert.False(vm.FahrzeugVerschiebenCommand.CanExecute(null));
         Assert.False(vm.NaechsteHydrantenCommand.CanExecute(null));
+        Assert.Equal(HydrantenkarteViewModel.MovingText, vm.Status);
+
+        // A tap does nothing here: a finger that only meant to move the map must not set the vehicle.
         var moved = new GeoPoint(48.18, 11.26);
         vm.TapCommand.Execute(moved);
+        Assert.Equal(Marktplatz, vm.Fahrzeug);
+        Assert.True(vm.IsPlacing);
+        Assert.Equal(HydrantenkarteViewModel.Persisted(Marktplatz), _settings.Get(HydrantenkarteViewModel.FahrzeugKey));
+
+        vm.Map.ChangeViewCommand.Execute(new MapViewChange(moved, vm.Map.Zoom));
+        vm.FahrzeugSetzenCommand.Execute(null);
 
         Assert.Equal(moved, vm.Fahrzeug);
         Assert.False(vm.ShowsAbbrechen);
