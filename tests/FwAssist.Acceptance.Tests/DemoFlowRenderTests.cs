@@ -3043,10 +3043,10 @@ public class DemoFlowRenderTests
         var before = vm.Map.Zoom;
 
         Tap(phone, Named(phone, "ZoomIn"));
-        Assert.Equal(before + 1, vm.Map.Zoom);
+        Assert.Equal(before + 1, vm.Map.Zoom, precision: 6);
 
         Tap(phone, Named(phone, "ZoomOut"));
-        Assert.Equal(before, vm.Map.Zoom);
+        Assert.Equal(before, vm.Map.Zoom, precision: 6);
     }
 
     private static KennzeichnungenViewModel OpenKennzeichnungen(PhoneRender phone)

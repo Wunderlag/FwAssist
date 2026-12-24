@@ -8,9 +8,9 @@ namespace FwAssist.AppLogic.Services.Map;
 /// position on purpose; the control only reports what the hand did.
 /// </summary>
 /// <param name="Center">The position in the middle of the map.</param>
-/// <param name="Zoom">The zoom level, clamped by the view model.</param>
+/// <param name="Zoom">The zoom, which need not be a whole level; clamped by the view model.</param>
 /// <param name="Rotation">
 /// How far the map is turned clockwise, in degrees; null keeps the current turn, so moving the
 /// view to a position on purpose never turns the map back north.
 /// </param>
-public sealed record MapViewChange(GeoPoint Center, int Zoom, double? Rotation = null);
+public sealed record MapViewChange(GeoPoint Center, double Zoom, double? Rotation = null);

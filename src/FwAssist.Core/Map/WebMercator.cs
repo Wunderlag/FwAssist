@@ -15,8 +15,14 @@ public static class WebMercator
     // The WGS84 equator, which Web Mercator's world map spans from edge to edge.
     private const double EquatorMetres = 40_075_016.686;
 
+    /// <summary>
+    /// The tile level a map at <paramref name="zoom"/> is drawn from. A zoom need not be whole: between
+    /// two levels the map shows the nearer one's tiles, a little larger or smaller.
+    /// </summary>
+    public static int LevelOf(double zoom) => (int)Math.Round(zoom, MidpointRounding.AwayFromZero);
+
     /// <summary>The pixel of <paramref name="point"/> in the whole world map at <paramref name="zoom"/>.</summary>
-    public static (double X, double Y) ToWorldPixel(GeoPoint point, int zoom)
+    public static (double X, double Y) ToWorldPixel(GeoPoint point, double zoom)
     {
         ArgumentNullException.ThrowIfNull(point);
         var size = WorldSize(zoom);
@@ -32,7 +38,7 @@ public static class WebMercator
     /// past the pole or the date line -- is clamped onto it, never handed back as a position
     /// <see cref="GeoPoint"/> would refuse.
     /// </summary>
-    public static GeoPoint ToGeo(double worldX, double worldY, int zoom)
+    public static GeoPoint ToGeo(double worldX, double worldY, double zoom)
     {
         var size = WorldSize(zoom);
         var x = Math.Clamp(worldX, 0, size);
@@ -54,11 +60,11 @@ public static class WebMercator
     /// <paramref name="zoom"/>: the equator's length over the world map's width, shrunk by the
     /// cosine of the latitude as Mercator stretches the map towards the poles.
     /// </summary>
-    public static double MetresPerPixel(double latitude, int zoom)
+    public static double MetresPerPixel(double latitude, double zoom)
     {
         var clamped = Math.Clamp(latitude, -MaxLatitude, MaxLatitude);
         return EquatorMetres * Math.Cos(clamped * Math.PI / 180.0) / WorldSize(zoom);
     }
 
-    private static double WorldSize(int zoom) => TileSizePixels * Math.Pow(2, zoom);
+    private static double WorldSize(double zoom) => TileSizePixels * Math.Pow(2, zoom);
 }

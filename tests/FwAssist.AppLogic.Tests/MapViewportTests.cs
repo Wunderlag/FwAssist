@@ -17,7 +17,7 @@ public class MapViewportTests
         viewport.ChangeViewCommand.Execute(new MapViewChange(new GeoPoint(48.1, 11.2), 15));
 
         Assert.Equal(new GeoPoint(48.1, 11.2), viewport.Center);
-        Assert.Equal(15, viewport.Zoom);
+        Assert.Equal(15, viewport.Zoom, precision: 6);
     }
 
     [Theory]
@@ -101,7 +101,7 @@ public class MapViewportTests
 
         viewport.ChangeViewCommand.Execute(new MapViewChange(new GeoPoint(48, 11), requested));
 
-        Assert.Equal(expected, viewport.Zoom);
+        Assert.Equal(expected, viewport.Zoom, precision: 6);
     }
 
     [Fact]
@@ -112,8 +112,36 @@ public class MapViewportTests
 
         Assert.False(viewport.ZoomInCommand.CanExecute(null));
         viewport.ZoomOutCommand.Execute(null);
-        Assert.Equal(MapViewport.MaxZoom - 1, viewport.Zoom);
+        Assert.Equal(MapViewport.MaxZoom - 1, viewport.Zoom, precision: 6);
         Assert.True(viewport.ZoomInCommand.CanExecute(null));
+    }
+
+    // A pinch leaves the map between two levels; a button then goes to the next whole one.
+    [Theory]
+    [InlineData(13.4, 14, 13)]
+    [InlineData(13.0, 14, 12)]
+    [InlineData(20.6, 21, 20)]
+    public void From_between_two_levels_a_zoom_button_goes_to_the_next_whole_level(double from, double closer, double further)
+    {
+        var viewport = new MapViewport();
+
+        viewport.ChangeViewCommand.Execute(new MapViewChange(viewport.Center, from));
+        viewport.ZoomInCommand.Execute(null);
+        Assert.Equal(closer, viewport.Zoom, precision: 6);
+
+        viewport.ChangeViewCommand.Execute(new MapViewChange(viewport.Center, from));
+        viewport.ZoomOutCommand.Execute(null);
+        Assert.Equal(further, viewport.Zoom, precision: 6);
+    }
+
+    [Fact]
+    public void A_zoom_that_is_no_number_leaves_the_zoom_as_it_is()
+    {
+        var viewport = new MapViewport();
+
+        viewport.ChangeViewCommand.Execute(new MapViewChange(viewport.Center, double.NaN));
+
+        Assert.Equal(13, viewport.Zoom, precision: 6);
     }
 
     [Fact]
@@ -138,7 +166,7 @@ public class MapViewportTests
         viewport.ChangeViewCommand.Execute(null);
 
         Assert.Equal(new GeoPoint(48.1, 11.2), viewport.Center);
-        Assert.Equal(15, viewport.Zoom);
+        Assert.Equal(15, viewport.Zoom, precision: 6);
     }
 
     [Fact]
@@ -157,7 +185,7 @@ public class MapViewportTests
             var (westX, northY) = WebMercator.ToTileIndex(west, north);
             var (eastX, southY) = WebMercator.ToTileIndex(east, south);
             var expected = WebMercator.CenterOfTiles(11, westX, eastX, northY, southY);
-            Assert.Equal(12, viewport.Zoom);
+            Assert.Equal(12, viewport.Zoom, precision: 6);
             Assert.Equal(expected.Latitude, viewport.Center.Latitude, precision: 6);
             Assert.Equal(expected.Longitude, viewport.Center.Longitude, precision: 6);
         }

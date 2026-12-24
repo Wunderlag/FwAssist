@@ -106,7 +106,7 @@ public class HydrantenkarteViewModelTests
         Assert.Equal(Marktplatz, again.Fahrzeug);
         Assert.False(again.IsPlacing);
         Assert.Equal(Marktplatz, again.Map.Center);
-        Assert.Equal(HydrantenkarteViewModel.CloseZoom, again.Map.Zoom);
+        Assert.Equal(HydrantenkarteViewModel.CloseZoom, again.Map.Zoom, precision: 6);
     }
 
     [Theory]

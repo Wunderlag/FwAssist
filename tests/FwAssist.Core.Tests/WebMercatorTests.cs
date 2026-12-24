@@ -76,4 +76,12 @@ public class WebMercatorTests
 
         Assert.Equal(180, center.Longitude, precision: 6);
     }
+
+    [Theory]
+    [InlineData(13.0, 13)]
+    [InlineData(13.49, 13)]
+    [InlineData(13.5, 14)]
+    [InlineData(14.4, 14)]
+    public void A_zoom_between_two_levels_is_drawn_from_the_nearer_one(double zoom, int level) =>
+        Assert.Equal(level, WebMercator.LevelOf(zoom));
 }

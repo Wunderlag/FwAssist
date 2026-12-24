@@ -15,8 +15,8 @@ public sealed class MapMarkerPanel : Panel
     public static readonly StyledProperty<GeoPoint?> CenterProperty =
         AvaloniaProperty.Register<MapMarkerPanel, GeoPoint?>(nameof(Center));
 
-    public static readonly StyledProperty<int> ZoomProperty =
-        AvaloniaProperty.Register<MapMarkerPanel, int>(nameof(Zoom), defaultValue: 13);
+    public static readonly StyledProperty<double> ZoomProperty =
+        AvaloniaProperty.Register<MapMarkerPanel, double>(nameof(Zoom), defaultValue: 13);
 
     /// <summary>The map's turn in degrees clockwise. The marks move with the map and stay upright.</summary>
     public static readonly StyledProperty<double> RotationProperty =
@@ -38,7 +38,7 @@ public sealed class MapMarkerPanel : Panel
         set => SetValue(CenterProperty, value);
     }
 
-    public int Zoom
+    public double Zoom
     {
         get => GetValue(ZoomProperty);
         set => SetValue(ZoomProperty, value);

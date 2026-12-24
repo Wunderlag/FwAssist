@@ -41,7 +41,7 @@ public sealed partial class MapViewport : ObservableObject
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ZoomInCommand))]
     [NotifyCanExecuteChangedFor(nameof(ZoomOutCommand))]
-    private int _zoom = 13;
+    private double _zoom = 13;
 
     /// <summary>
     /// How far the map is turned clockwise, in degrees from 0 up to 360. At 0 north is up; at 90
@@ -111,7 +111,11 @@ public sealed partial class MapViewport : ObservableObject
         }
 
         Center = change.Center;
-        Zoom = Math.Clamp(change.Zoom, MinZoom, MaxZoom);
+        if (double.IsFinite(change.Zoom))
+        {
+            Zoom = Math.Clamp(change.Zoom, MinZoom, MaxZoom);
+        }
+
         if (change.Rotation is { } rotation && double.IsFinite(rotation))
         {
             Rotation = Normalize(rotation);
@@ -131,10 +135,10 @@ public sealed partial class MapViewport : ObservableObject
     private bool CanZoomIn => Zoom < MaxZoom;
 
     [RelayCommand(CanExecute = nameof(CanZoomIn))]
-    private void ZoomIn() => Zoom++;
+    private void ZoomIn() => Zoom = Math.Min(Math.Floor(Zoom) + 1, MaxZoom);
 
     private bool CanZoomOut => Zoom > MinZoom;
 
     [RelayCommand(CanExecute = nameof(CanZoomOut))]
-    private void ZoomOut() => Zoom--;
+    private void ZoomOut() => Zoom = Math.Max(Math.Ceiling(Zoom) - 1, MinZoom);
 }

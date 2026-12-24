@@ -13,7 +13,8 @@ namespace FwAssist.Ui.Map;
 
 /// <summary>
 /// An offline map: the tiles of a Kartenpaket around <see cref="Center"/> at <see cref="Zoom"/>,
-/// turned by <see cref="Rotation"/>. Dragging pans, the wheel and a pinch zoom towards the pointer;
+/// turned by <see cref="Rotation"/>. Dragging pans, the wheel and a pinch zoom towards the pointer,
+/// a pinch without steps, following the fingers;
 /// twisting two fingers, Shift+wheel and Shift+arrow turn it. The control never changes its own
 /// view; it reports each pan, zoom or turn through <see cref="ViewChangedCommand"/> and redraws
 /// when the view model hands the new view back.
@@ -26,8 +27,9 @@ public sealed class MapCanvasControl : Control
     public static readonly StyledProperty<GeoPoint?> CenterProperty =
         AvaloniaProperty.Register<MapCanvasControl, GeoPoint?>(nameof(Center));
 
-    public static readonly StyledProperty<int> ZoomProperty =
-        AvaloniaProperty.Register<MapCanvasControl, int>(nameof(Zoom), defaultValue: 13);
+    /// <summary>How close the map is. It need not be a whole level: a pinch leaves it wherever the fingers let go.</summary>
+    public static readonly StyledProperty<double> ZoomProperty =
+        AvaloniaProperty.Register<MapCanvasControl, double>(nameof(Zoom), defaultValue: 13);
 
     /// <summary>How far the map is turned clockwise, in degrees; 0 is north up.</summary>
     public static readonly StyledProperty<double> RotationProperty =
@@ -104,7 +106,7 @@ public sealed class MapCanvasControl : Control
 
     // A pinch reports its scale relative to where it began, so the zoom is derived from the start;
     // its angle is absolute, so the turn is measured from the angle it began with.
-    private int? _pinchStartZoom;
+    private double? _pinchStartZoom;
     private double _pinchStartRotation;
     private double? _pinchStartAngle;
     private bool _twisting;
@@ -135,7 +137,7 @@ public sealed class MapCanvasControl : Control
         set => SetValue(CenterProperty, value);
     }
 
-    public int Zoom
+    public double Zoom
     {
         get => GetValue(ZoomProperty);
         set => SetValue(ZoomProperty, value);
@@ -201,9 +203,12 @@ public sealed class MapCanvasControl : Control
     public GeoPoint? ScreenToGeo(Point screen) =>
         Center is { } center ? MapDrawing.ToGeo(center, Zoom, Bounds.Size, screen, Rotation) : null;
 
-    /// <summary>Each zoom level doubles the scale, so a pinch to twice the size is one level in.</summary>
-    public static int PinchScaleToZoomDelta(double relativeScale) =>
-        (int)Math.Round(Math.Log2(Math.Max(relativeScale, 0.01)));
+    /// <summary>
+    /// Each zoom level doubles the scale, so a pinch to twice the size is one level in, and one to
+    /// half as much again a little over half a level: the map follows the fingers without steps.
+    /// </summary>
+    public static double PinchScaleToZoomDelta(double relativeScale) =>
+        double.IsFinite(relativeScale) ? Math.Log2(Math.Max(relativeScale, 0.01)) : 0;
 
     /// <summary>
     /// How far two fingers have turned from <paramref name="startAngle"/> to <paramref name="angle"/>,
@@ -339,8 +344,9 @@ public sealed class MapCanvasControl : Control
             return;
         }
 
-        var step = Math.Sign(e.Delta.Y);
-        if (step == 0)
+        // A wheel notch is 1 and a whole level; a touchpad sends many small scrolls, each a small step.
+        var step = Math.Clamp(e.Delta.Y, -1, 1);
+        if (Math.Abs(step) <= 0)
         {
             return;
         }
@@ -369,10 +375,10 @@ public sealed class MapCanvasControl : Control
                 TurnBy(RotationStep);
                 break;
             case Key.Add or Key.OemPlus:
-                ZoomAt(middle, Zoom + 1);
+                ZoomAt(middle, Math.Floor(Zoom) + 1);
                 break;
             case Key.Subtract or Key.OemMinus:
-                ZoomAt(middle, Zoom - 1);
+                ZoomAt(middle, Math.Ceiling(Zoom) - 1);
                 break;
             case Key.Left:
                 PanBy(-PanStep, 0);
@@ -493,9 +499,11 @@ public sealed class MapCanvasControl : Control
     }
 
     // Zooms while keeping the spot under the pointer where it is on screen.
-    private void ZoomAt(Point screen, int zoom)
+    private void ZoomAt(Point screen, double zoom)
     {
-        if (Center is not { } center || zoom == Zoom)
+        // Held to the limits here, so the spot under the fingers stays put at the closest and furthest zoom too.
+        zoom = Math.Clamp(zoom, MapViewport.MinZoom, MapViewport.MaxZoom);
+        if (Center is not { } center || Math.Abs(zoom - Zoom) < 0.001)
         {
             return;
         }
@@ -508,7 +516,7 @@ public sealed class MapCanvasControl : Control
     }
 
     // A pan or zoom leaves the turn as it is: the rotation is null unless the hand turned the map.
-    private void Report(GeoPoint center, int zoom, double? rotation = null)
+    private void Report(GeoPoint center, double zoom, double? rotation = null)
     {
         var change = new MapViewChange(center, zoom, rotation);
         if (ViewChangedCommand?.CanExecute(change) == true)

@@ -27,8 +27,8 @@ public sealed class MapRouteLine : Control
     public static readonly StyledProperty<GeoPoint?> CenterProperty =
         AvaloniaProperty.Register<MapRouteLine, GeoPoint?>(nameof(Center));
 
-    public static readonly StyledProperty<int> ZoomProperty =
-        AvaloniaProperty.Register<MapRouteLine, int>(nameof(Zoom), defaultValue: 13);
+    public static readonly StyledProperty<double> ZoomProperty =
+        AvaloniaProperty.Register<MapRouteLine, double>(nameof(Zoom), defaultValue: 13);
 
     public static readonly StyledProperty<double> RotationProperty =
         AvaloniaProperty.Register<MapRouteLine, double>(nameof(Rotation));
@@ -70,7 +70,7 @@ public sealed class MapRouteLine : Control
         set => SetValue(CenterProperty, value);
     }
 
-    public int Zoom
+    public double Zoom
     {
         get => GetValue(ZoomProperty);
         set => SetValue(ZoomProperty, value);

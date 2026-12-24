@@ -36,7 +36,7 @@ public static class WaterPointLayer
     public static readonly WaterPointFlag FullFlag = new(MastLength: 10, BodyHeight: 32, NominalWidth: 120, NumberWidth: 24);
 
     /// <summary>How much of a marker shows at <paramref name="zoom"/>; null below <see cref="MinZoom"/>, where none does.</summary>
-    public static WaterPointDetailLevel? LevelAt(int zoom) => zoom switch
+    public static WaterPointDetailLevel? LevelAt(double zoom) => WebMercator.LevelOf(zoom) switch
     {
         < MinZoom => null,
         < MediumMinZoom => WaterPointDetailLevel.Punkt,
@@ -49,7 +49,7 @@ public static class WaterPointLayer
     /// of any other, and further out than <see cref="MinZoom"/>, where the others are hidden, still
     /// the disc, so zooming out never loses the one the crew has chosen.
     /// </summary>
-    public static WaterPointDetailLevel SelectedLevelAt(int zoom) => LevelAt(zoom) ?? WaterPointDetailLevel.Punkt;
+    public static WaterPointDetailLevel SelectedLevelAt(double zoom) => LevelAt(zoom) ?? WaterPointDetailLevel.Punkt;
 
     /// <summary>The flag a marker is drawn as at <paramref name="level"/>; null for the disc.</summary>
     public static WaterPointFlag? FlagFor(WaterPointDetailLevel level) => level switch
@@ -89,7 +89,7 @@ public static class WaterPointLayer
     /// While <paramref name="selected"/> is open every flag is drawn without text, and the tap counts
     /// on its <see cref="WaterPointFlag.BareWidth"/> (#261).
     /// </summary>
-    public static WaterPoint? At(IReadOnlyList<WaterPoint> points, GeoPoint tap, int zoom, double rotation = 0, WaterPoint? selected = null, IReadOnlyDictionary<WaterPoint, int>? numbers = null)
+    public static WaterPoint? At(IReadOnlyList<WaterPoint> points, GeoPoint tap, double zoom, double rotation = 0, WaterPoint? selected = null, IReadOnlyDictionary<WaterPoint, int>? numbers = null)
     {
         ArgumentNullException.ThrowIfNull(points);
         ArgumentNullException.ThrowIfNull(tap);

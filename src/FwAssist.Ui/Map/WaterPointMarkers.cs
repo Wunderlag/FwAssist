@@ -126,7 +126,7 @@ public static class WaterPointMarkers
     /// open the flags carry no text and its Hydrantenschild is the one label (#261), on the side
     /// the <paramref name="route"/> to it leaves free.
     /// </summary>
-    internal static List<Marker> LayOut(IReadOnlyList<WaterPoint> points, GeoPoint center, int zoom, Size size, WaterPoint? selected, double rotation, IReadOnlyDictionary<WaterPoint, int>? numbers = null, IReadOnlyList<GeoPoint>? route = null)
+    internal static List<Marker> LayOut(IReadOnlyList<WaterPoint> points, GeoPoint center, double zoom, Size size, WaterPoint? selected, double rotation, IReadOnlyDictionary<WaterPoint, int>? numbers = null, IReadOnlyList<GeoPoint>? route = null)
     {
         var markers = new List<Marker>();
         if (WaterPointLayer.LevelAt(zoom) is null)

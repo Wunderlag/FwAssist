@@ -25,9 +25,10 @@ public static class MapDrawing
     /// label is left out, since the label is what the crew is looking for. All of it in the colours
     /// of the cache's <see cref="MapTileCache.Style"/>. A water point in <paramref name="numbers"/>
     /// carries its number on its flag. The sign of the <paramref name="selected"/> one keeps clear of
-    /// the <paramref name="route"/> to it.
+    /// the <paramref name="route"/> to it. A <paramref name="zoom"/> between two levels shows the tiles
+    /// of the nearer level larger or smaller; names and water points keep their size.
     /// </summary>
-    public static void Draw(DrawingContext context, MapTileCache tiles, GeoPoint center, int zoom, Size size, double rotation = 0, IReadOnlyList<WaterPoint>? waterPoints = null, WaterPoint? selected = null, IReadOnlyDictionary<WaterPoint, int>? numbers = null, IReadOnlyList<GeoPoint>? route = null)
+    public static void Draw(DrawingContext context, MapTileCache tiles, GeoPoint center, double zoom, Size size, double rotation = 0, IReadOnlyList<WaterPoint>? waterPoints = null, WaterPoint? selected = null, IReadOnlyDictionary<WaterPoint, int>? numbers = null, IReadOnlyList<GeoPoint>? route = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(tiles);
@@ -143,17 +144,21 @@ public static class MapDrawing
         return Matrix.CreateTranslation(-middle) * Matrix.CreateRotation(rotation * Math.PI / 180) * Matrix.CreateTranslation(middle);
     }
 
-    private static void DrawLayer(DrawingContext context, MapTileCache tiles, IMapTileSource layer, GeoPoint center, int zoom, Size size, Matrix turn, List<(MapLabel Label, Point At)> labels)
+    private static void DrawLayer(DrawingContext context, MapTileCache tiles, IMapTileSource layer, GeoPoint center, double zoom, Size size, Matrix turn, List<(MapLabel Label, Point At)> labels)
     {
-        var (centerX, centerY) = WebMercator.ToWorldPixel(center, zoom);
-        var left = centerX - (size.Width / 2);
-        var top = centerY - (size.Height / 2);
+        // The tiles of the nearest whole level, enlarged or shrunk about the middle to the zoom asked for.
+        var level = WebMercator.LevelOf(zoom);
+        var scale = Math.Pow(2, zoom - level);
+        var (centerX, centerY) = WebMercator.ToWorldPixel(center, level);
+        var middleX = size.Width / 2;
+        var middleY = size.Height / 2;
 
         // Turned, the screen shows a tilted square of the north-up map: draw every tile it touches.
         var shown = turn.TryInvert(out var back) ? new Rect(size).TransformToAABB(back) : new Rect(size);
-        var (firstX, firstY) = WebMercator.ToTileIndex(left + shown.Left, top + shown.Top);
-        var (lastX, lastY) = WebMercator.ToTileIndex(left + shown.Right, top + shown.Bottom);
-        var tilesPerSide = 1 << zoom;
+        var (firstX, firstY) = WebMercator.ToTileIndex(centerX + ((shown.Left - middleX) / scale), centerY + ((shown.Top - middleY) / scale));
+        var (lastX, lastY) = WebMercator.ToTileIndex(centerX + ((shown.Right - middleX) / scale), centerY + ((shown.Bottom - middleY) / scale));
+        var tilesPerSide = 1 << level;
+        var side = WebMercator.TileSizePixels * scale;
 
         using (context.PushTransform(turn))
         {
@@ -162,17 +167,17 @@ public static class MapDrawing
                 for (var ty = Math.Max(firstY, 0); ty <= Math.Min(lastY, tilesPerSide - 1); ty++)
                 {
                     var target = new Rect(
-                        (tx * (double)WebMercator.TileSizePixels) - left,
-                        (ty * (double)WebMercator.TileSizePixels) - top,
-                        WebMercator.TileSizePixels,
-                        WebMercator.TileSizePixels);
+                        middleX + (((tx * (double)WebMercator.TileSizePixels) - centerX) * scale),
+                        middleY + (((ty * (double)WebMercator.TileSizePixels) - centerY) * scale),
+                        side,
+                        side);
 
                     // Past the pack's deepest zoom the cache draws the ancestor's part of the tile at
                     // this zoom, so a missing tile here is one the pack does not have.
-                    if (tiles.Get(layer, zoom, tx, ty) is { } bitmap)
+                    if (tiles.Get(layer, level, tx, ty) is { } bitmap)
                     {
                         context.DrawImage(bitmap, target);
-                        labels.AddRange(tiles.Labels(layer, zoom, tx, ty).Select(l => (l, turn.Transform(target.TopLeft + l.Anchor))));
+                        labels.AddRange(tiles.Labels(layer, level, tx, ty).Select(l => (l, turn.Transform(target.TopLeft + (l.Anchor * scale)))));
                     }
                 }
             }
@@ -183,7 +188,7 @@ public static class MapDrawing
     /// Where <paramref name="point"/> lands on a map of <paramref name="size"/> centred on
     /// <paramref name="center"/> and turned clockwise by <paramref name="rotation"/> degrees.
     /// </summary>
-    public static Point ToScreen(GeoPoint center, int zoom, Size size, GeoPoint point, double rotation = 0)
+    public static Point ToScreen(GeoPoint center, double zoom, Size size, GeoPoint point, double rotation = 0)
     {
         var (centerX, centerY) = WebMercator.ToWorldPixel(center, zoom);
         var (x, y) = WebMercator.ToWorldPixel(point, zoom);
@@ -191,7 +196,7 @@ public static class MapDrawing
     }
 
     /// <summary>The inverse of <see cref="ToScreen"/>.</summary>
-    public static GeoPoint ToGeo(GeoPoint center, int zoom, Size size, Point screen, double rotation = 0)
+    public static GeoPoint ToGeo(GeoPoint center, double zoom, Size size, Point screen, double rotation = 0)
     {
         var (centerX, centerY) = WebMercator.ToWorldPixel(center, zoom);
         var northUp = Turn(size, -rotation).Transform(screen);

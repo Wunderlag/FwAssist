@@ -141,7 +141,7 @@ public class MapCanvasControlTests
 
         window.MouseWheel(pointer, new Vector(0, 1));
 
-        Assert.Equal(14, viewport.Zoom);
+        Assert.Equal(14, viewport.Zoom, precision: 6);
         var after = GeoUnder(control, viewport, pointer);
         Assert.Equal(before.Latitude, after.Latitude, precision: 5);
         Assert.Equal(before.Longitude, after.Longitude, precision: 5);
@@ -154,10 +154,10 @@ public class MapCanvasControlTests
         control.WheelZoomNeedsControl = true;
 
         window.MouseWheel(new Point(200, 150), new Vector(0, 1));
-        Assert.Equal(13, viewport.Zoom);
+        Assert.Equal(13, viewport.Zoom, precision: 6);
 
         window.MouseWheel(new Point(200, 150), new Vector(0, 1), RawInputModifiers.Control);
-        Assert.Equal(14, viewport.Zoom);
+        Assert.Equal(14, viewport.Zoom, precision: 6);
     }
 
     [AvaloniaFact]
@@ -168,7 +168,7 @@ public class MapCanvasControlTests
         var before = viewport.Center;
 
         window.KeyPressQwerty(PhysicalKey.NumPadAdd, RawInputModifiers.None);
-        Assert.Equal(14, viewport.Zoom);
+        Assert.Equal(14, viewport.Zoom, precision: 6);
 
         window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
         Assert.True(viewport.Center.Longitude > before.Longitude);
@@ -179,16 +179,19 @@ public class MapCanvasControlTests
     [InlineData(2.0, 1)]
     [InlineData(4.0, 2)]
     [InlineData(0.5, -1)]
-    [InlineData(1.3, 0)]
-    [InlineData(0.0, -7)]
-    public void A_pinch_to_twice_the_size_is_one_zoom_level(double scale, int delta) =>
-        Assert.Equal(delta, MapCanvasControl.PinchScaleToZoomDelta(scale));
+    [InlineData(1.3, 0.3785)]
+    [InlineData(0.0, -6.6439)]
+    [InlineData(double.NaN, 0)]
+    public void A_pinch_to_twice_the_size_is_one_zoom_level_and_anything_between_a_part_of_one(double scale, double delta) =>
+        Assert.Equal(delta, MapCanvasControl.PinchScaleToZoomDelta(scale), precision: 4);
 
     // Avalonia reports a pinch's origin in the control's own pixels, halfway between the fingers (#68).
     [AvaloniaTheory]
     [InlineData(2.0, 14)]
     [InlineData(0.5, 12)]
-    public void A_pinch_zooms_a_level_and_keeps_the_spot_between_the_fingers_in_place(double scale, int zoom)
+    [InlineData(1.5, 13.585)]
+    [InlineData(0.8, 12.678)]
+    public void A_pinch_zooms_without_steps_and_keeps_the_spot_between_the_fingers_in_place(double scale, double zoom)
     {
         var (_, control, viewport) = Show(new SolidTiles());
         var fingers = new Point(300, 100);
@@ -197,10 +200,58 @@ public class MapCanvasControlTests
         control.RaiseEvent(new PinchEventArgs(scale, fingers, 0, 0));
         control.RaiseEvent(new PinchEndedEventArgs());
 
-        Assert.Equal(zoom, viewport.Zoom);
+        // The map stays where the fingers let go; it does not snap to a whole level.
+        Assert.Equal(zoom, viewport.Zoom, precision: 3);
         var after = GeoUnder(control, viewport, fingers);
         Assert.Equal(before.Latitude, after.Latitude, precision: 5);
         Assert.Equal(before.Longitude, after.Longitude, precision: 5);
+    }
+
+    [AvaloniaFact]
+    public void A_pinch_follows_the_fingers_from_where_it_began_not_from_the_last_step()
+    {
+        var (_, control, viewport) = Show(new SolidTiles());
+        var fingers = new Point(200, 150);
+
+        control.RaiseEvent(new PinchEventArgs(1.2, fingers, 0, 0));
+        control.RaiseEvent(new PinchEventArgs(1.5, fingers, 0, 0));
+        control.RaiseEvent(new PinchEventArgs(1.0, fingers, 0, 0));
+
+        Assert.Equal(13, viewport.Zoom, precision: 6);
+    }
+
+    [AvaloniaFact]
+    public void A_pinch_past_the_closest_zoom_stops_there_with_the_spot_still_under_the_fingers()
+    {
+        var (_, control, viewport) = Show(new SolidTiles());
+        viewport.ChangeViewCommand.Execute(new MapViewChange(viewport.Center, MapViewport.MaxZoom - 0.5));
+        var fingers = new Point(300, 100);
+        var before = GeoUnder(control, viewport, fingers);
+
+        control.RaiseEvent(new PinchEventArgs(4.0, fingers, 0, 0));
+
+        Assert.Equal(MapViewport.MaxZoom, viewport.Zoom, precision: 6);
+        var after = GeoUnder(control, viewport, fingers);
+        Assert.Equal(before.Latitude, after.Latitude, precision: 6);
+        Assert.Equal(before.Longitude, after.Longitude, precision: 6);
+    }
+
+    // Between two levels the nearer level's tiles are drawn larger or smaller, edge to edge.
+    [AvaloniaTheory]
+    [InlineData(12.6)]
+    [InlineData(13.45)]
+    public void Between_two_levels_the_tiles_still_cover_the_whole_map(double zoom)
+    {
+        var (window, control, viewport) = Show(new SolidTiles("earth"));
+        viewport.ChangeViewCommand.Execute(new MapViewChange(viewport.Center, zoom));
+        Dispatcher.UIThread.RunJobs();
+
+        using var frame = window.CaptureRenderedFrame()!;
+
+        foreach (var (x, y) in new[] { (2, 2), (200, 150), ((int)control.Bounds.Width - 3, (int)control.Bounds.Height - 3) })
+        {
+            Assert.Equal(Land, PixelAt(frame, x, y));
+        }
     }
 
     // Each pack's tiles are cut to its area, so the packs are simply drawn in order, the later on top.
@@ -450,7 +501,7 @@ public class MapCanvasControlTests
         control.Route = [start, hydrant.Position];
         Dispatcher.UIThread.RunJobs();
 
-        Point At(GeoPoint p, int zoom) => MapDrawing.ToScreen(viewport.Center, zoom, control.Bounds.Size, p, viewport.Rotation);
+        Point At(GeoPoint p, double zoom) => MapDrawing.ToScreen(viewport.Center, zoom, control.Bounds.Size, p, viewport.Rotation);
         var shown = new Rect(control.Bounds.Size).Deflate(new Thickness(8, 8, 64, 48));
         var (from, to) = (At(start, viewport.Zoom), At(hydrant.Position, viewport.Zoom));
         Assert.True(shown.Contains(from - new Vector(0, 48)), $"The pin at {from} is cut off.");
@@ -502,7 +553,7 @@ public class MapCanvasControlTests
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(elsewhere.Center, viewport.Center);
-        Assert.Equal(14, viewport.Zoom);
+        Assert.Equal(14, viewport.Zoom, precision: 6);
     }
 
     [AvaloniaFact]
@@ -617,7 +668,7 @@ public class MapCanvasControlTests
         window.MouseWheel(new Point(200, 150), new Vector(0, -1), RawInputModifiers.Shift);
         window.MouseWheel(new Point(200, 150), new Vector(0, -1), RawInputModifiers.Shift);
         Assert.Equal(345, viewport.Rotation, precision: 9);
-        Assert.Equal(13, viewport.Zoom);
+        Assert.Equal(13, viewport.Zoom, precision: 6);
     }
 
     [AvaloniaFact]
@@ -632,7 +683,7 @@ public class MapCanvasControlTests
         }
 
         Assert.Equal(15, viewport.Rotation, precision: 6);
-        Assert.Equal(13, viewport.Zoom);
+        Assert.Equal(13, viewport.Zoom, precision: 6);
     }
 
     [AvaloniaFact]
@@ -710,7 +761,7 @@ public class MapCanvasControlTests
         window.MouseWheel(pointer, new Vector(0, 1));
 
         var after = control.ScreenToGeo(pointer)!;
-        Assert.Equal(14, viewport.Zoom);
+        Assert.Equal(14, viewport.Zoom, precision: 6);
         Assert.Equal(before.Latitude, after.Latitude, precision: 5);
         Assert.Equal(before.Longitude, after.Longitude, precision: 5);
     }
