@@ -30,7 +30,7 @@ dotnet workload install wasm-tools
 SITE_URL=https://<owner>.github.io/<repo>/ scripts/web-spike/build.sh   # writes out/web-spike/site
 ```
 
-`.github/workflows/web-spike.yml` runs that on every push to the spike's branch and force-pushes the
+`.github/workflows/web-spike.yml` runs that on every push to one of the browser head's two branches and force-pushes the
 site to `gh-pages`. GitHub Pages serves it once the repository's Pages source is set to that branch.
 
 ## Offline rules
