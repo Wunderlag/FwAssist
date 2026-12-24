@@ -16,6 +16,12 @@ public partial class App : Application
     /// </summary>
     public static Func<ShellViewModel>? CreateShell { get; set; }
 
+    /// <summary>
+    /// Whether a list can be pulled past its end and comes back, as lists do on an iPhone
+    /// (<see cref="Controls.EdgeBounce"/>). The browser head sets it; Android ends a list its own way.
+    /// </summary>
+    public static bool BounceAtListEnds { get; set; }
+
     /// <summary>Which view shows which view model; the composition root registers every helper's.</summary>
     public static ViewRegistry Views { get; } = new();
 
@@ -31,14 +37,21 @@ public partial class App : Application
             {
                 var create = CreateShell
                     ?? throw new InvalidOperationException("MainActivity must set App.CreateShell before the first view is built.");
-                return new ShellView { DataContext = create() };
+                return Shell(create());
             };
         }
         else if (ApplicationLifetime is ISingleViewApplicationLifetime single && CreateShell is { } make)
         {
-            single.MainView = new ShellView { DataContext = make() };
+            single.MainView = Shell(make());
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static ShellView Shell(ShellViewModel shell)
+    {
+        var view = new ShellView { DataContext = shell };
+        view.Classes.Set("edge-bounce", BounceAtListEnds);
+        return view;
     }
 }

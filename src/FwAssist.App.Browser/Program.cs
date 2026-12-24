@@ -53,4 +53,7 @@ FwAssist.Ui.App.CreateShell = () => CompositionRoot.CreateShell(
     BuildInfo.Version);
 CompositionRoot.RegisterViews(FwAssist.Ui.App.Views);
 
+// The web app is for the iPhone, where a list gives when pulled past its end.
+FwAssist.Ui.App.BounceAtListEnds = true;
+
 await AppBuilder.Configure<FwAssist.Ui.App>().WithInterFont().StartBrowserAppAsync("out");

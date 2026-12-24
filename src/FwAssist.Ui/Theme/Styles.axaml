@@ -541,6 +541,12 @@
     <Setter Property="AutomationProperties.Name" Value="Bildlaufposition" />
   </Style>
 
+  <!-- A head whose platform ends a list the way an iPhone does gives the shell this class: every
+       list can then be pulled past its end and comes back (EdgeBounce). -->
+  <Style Selector=":is(UserControl).edge-bounce :is(ScrollViewer)">
+    <Setter Property="ctl:EdgeBounce.IsEnabled" Value="True" />
+  </Style>
+
   <!-- Android's "Animationen entfernen": ShellView has the class while it is on, and a change of
        state then just happens. These come last, so they win over the fades above, and they name
        the parts of Fluent's templates that fade or slide on their own. ReducedMotionTests walks
@@ -562,6 +568,10 @@
     <!-- A bar without an end is nothing but motion; the text beside it says what is awaited. -->
     <Style Selector="^ ProgressBar:indeterminate">
       <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- A list that comes back from past its end is motion of its own. -->
+    <Style Selector="^ :is(ScrollViewer)">
+      <Setter Property="ctl:EdgeBounce.IsEnabled" Value="False" />
     </Style>
     <Style Selector="^ :is(ScrollViewer) /template/ Panel#PART_ScrollBarsSeparator">
       <Setter Property="Transitions" Value="{x:Null}" />
