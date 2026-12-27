@@ -1663,6 +1663,12 @@ public class HydrantenkarteViewModelTests
     [InlineData(1194, 774, Kartenanordnung.SeiteMitKarte)]
     [InlineData(834, 1134, Kartenanordnung.Spalten)]
     [InlineData(800, 500, Kartenanordnung.Gestapelt)]
+    [InlineData(900, 600, Kartenanordnung.SeiteMitKarte)]
+    [InlineData(900, 599, Kartenanordnung.Seite)]
+    [InlineData(899, 800, Kartenanordnung.Spalten)]
+    [InlineData(700, 800, Kartenanordnung.Spalten)]
+    [InlineData(700, 799, Kartenanordnung.Gestapelt)]
+    [InlineData(699, 800, Kartenanordnung.Gestapelt)]
     public void The_size_of_the_page_decides_the_layout(double width, double height, Kartenanordnung expected) =>
         Assert.Equal(expected, HydrantenkarteViewModel.AnordnungFuer(width, height));
 
@@ -1709,6 +1715,63 @@ public class HydrantenkarteViewModelTests
         vm.KarteSchliessenCommand.Execute(null);
 
         Assert.Equal(2, vm.Nearest.Count);
+    }
+
+    [Fact]
+    public async Task Turning_a_tablet_between_its_two_layouts_keeps_the_list_beside_the_card()
+    {
+        var vm = await Open(North(1), North(2));
+        vm.Passe(1194, 774);
+        vm.TapCommand.Execute(Marktplatz);
+        vm.NaechsteHydrantenCommand.Execute(null);
+        vm.WaehleCommand.Execute(vm.Nearest[1]);
+
+        vm.Passe(834, 1134);
+
+        Assert.True(vm.HasSelected);
+        Assert.Equal(2, vm.Nearest.Count);
+    }
+
+    [Fact]
+    public async Task Without_a_card_the_open_list_stays_when_the_page_gets_smaller()
+    {
+        var vm = await Open(North(1), North(2));
+        vm.Passe(1194, 774);
+        vm.TapCommand.Execute(Marktplatz);
+        vm.NaechsteHydrantenCommand.Execute(null);
+
+        vm.Passe(412, 852);
+
+        Assert.Equal(2, vm.Nearest.Count);
+    }
+
+    [Theory]
+    [InlineData(915, 350, true)]
+    [InlineData(1194, 774, true)]
+    [InlineData(834, 1134, false)]
+    [InlineData(412, 852, false)]
+    public async Task Only_a_wide_page_has_its_panel_beside_the_map(double width, double height, bool expected)
+    {
+        var vm = await Open(North(1));
+
+        vm.Passe(width, height);
+
+        Assert.Equal(expected, vm.IsSeite);
+    }
+
+    [Fact]
+    public async Task Held_upright_a_tablet_has_two_columns_only_with_a_list_to_put_in_one()
+    {
+        var vm = await Open(North(1), North(2));
+        vm.Passe(834, 1134);
+        vm.TapCommand.Execute(Marktplatz);
+        Assert.False(vm.IsSpalten);
+
+        vm.NaechsteHydrantenCommand.Execute(null);
+        Assert.True(vm.IsSpalten);
+
+        vm.Passe(1194, 774);
+        Assert.False(vm.IsSpalten);
     }
 
     [Fact]
