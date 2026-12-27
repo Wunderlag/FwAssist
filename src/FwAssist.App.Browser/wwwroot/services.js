@@ -6,10 +6,8 @@
 
 // A first position older than this is of no use; the same limit as on Android.
 const FRESH_MS = 30000;
-// How long after "position unavailable" a first fix may still arrive before location counts as off.
-const UNAVAILABLE_MS = 10000;
 
-const loc = { granted: false, wanted: false, watch: null, run: 0, pending: null, settle: null, timer: null, onFix: null };
+const loc = { granted: false, wanted: false, watch: null, run: 0, pending: null, settle: null, onFix: null };
 
 export async function initLocation() {
   try {
@@ -27,8 +25,6 @@ export function locationGranted() {
 }
 
 function answerStart(answer) {
-  clearTimeout(loc.timer);
-  loc.timer = null;
   const settle = loc.settle;
   loc.settle = null;
   loc.pending = null;
@@ -67,9 +63,11 @@ function watch() {
       loc.granted = false;
       clearWatch();
       answerStart('denied');
-    } else if (loc.pending && loc.timer === null) {
-      // The watch goes on after "unavailable", and a passing loss of signal says the same.
-      loc.timer = setTimeout(() => { clearWatch(); answerStart('off'); }, UNAVAILABLE_MS);
+    } else {
+      // "Unavailable" is what Safari says while the GPS has found nothing yet, which takes minutes
+      // without a SIM card or indoors. The permission is given and the watch goes on.
+      loc.granted = true;
+      answerStart('granted');
     }
   }, { enableHighAccuracy: true, maximumAge: 0 });
 
@@ -78,7 +76,7 @@ function watch() {
   navigator.geolocation.getCurrentPosition(hand, () => {}, { enableHighAccuracy: true, maximumAge: FRESH_MS, timeout: 0 });
 }
 
-// Resolves with 'granted', 'denied' or 'off'. While the permission dialog is open it stays pending.
+// Resolves with 'granted', 'denied' or, in a browser without positions, 'off'. While the permission dialog is open it stays pending.
 export function startLocation(onFix) {
   if (!navigator.geolocation) return Promise.resolve('off');
   loc.onFix = onFix;

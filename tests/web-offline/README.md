@@ -38,6 +38,9 @@ Tests 2, 4 and 5 need a site built with a Kartenpaket (not `PACK=`).
 | `4-damaged-storage` | A cut-off map file or an unreadable file list does not stop the start, and the TEST panel says so. |
 | `5-evicted-data` | With the stored data deleted but the shell cached, the app starts and the map page opens. |
 | `6-bad-network-start` | On 3 kB/s with every second response broken off, also with a new build waiting, the start takes no more than 1.5 × the offline start + 1 s. |
+| `7-interrupted-save` | An app ended in the middle of saving a map has a whole map at the next start, a file that cannot be read once is kept, and a setting the browser refuses to store is named under STATUS. |
+| `8-updates` | After an app update STATUS asks for a restart; the reset leaves the other pages of the origin alone. |
+| `9-platform` | The browser can mark the texts of STATUS, not the app; a position that takes long to find is waited for. |
 
 A "cold start" closes the browser and opens it again with the same profile. The one request
 allowed without a network is the browser's own check for a newer `sw.js`.
