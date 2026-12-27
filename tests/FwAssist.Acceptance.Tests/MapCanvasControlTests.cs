@@ -158,6 +158,19 @@ public class MapCanvasControlTests
         Assert.Equal(under.Longitude, after.Longitude, precision: 4);
     }
 
+    // As with the zoom keys: a pinch can stop a hair short of a level, and two taps still go there.
+    [AvaloniaFact]
+    public void Two_taps_reach_the_next_whole_level_from_right_beside_it()
+    {
+        var (window, _, viewport) = Show(new SolidTiles());
+        viewport.ChangeViewCommand.Execute(new MapViewChange(viewport.Center, 13.9995));
+
+        Tap(window, new Point(200, 100));
+        Tap(window, new Point(200, 100));
+
+        Assert.Equal(14, viewport.Zoom, precision: 6);
+    }
+
     [AvaloniaFact]
     public void A_second_tap_held_and_dragged_zooms_with_one_finger()
     {

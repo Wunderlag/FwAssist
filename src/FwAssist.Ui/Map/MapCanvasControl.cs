@@ -388,7 +388,7 @@ public sealed class MapCanvasControl : Control
             EndDrag(e.Pointer);
             if (doubleTapped)
             {
-                ZoomAt(anchor, Math.Floor(Zoom) + 1);
+                ZoomAt(anchor, Math.Floor(Zoom) + 1, deadBand: 0);
             }
 
             e.Handled = true;
@@ -693,7 +693,7 @@ public sealed class MapCanvasControl : Control
     }
 
     // Zooms while keeping the spot under the pointer where it is on screen. A change within the dead
-    // band is a finger's tremble and dropped; a key asks for a level and gets it from however close.
+    // band is a finger's tremble and dropped; a key or two taps ask for a level and get it from however close.
     private void ZoomAt(Point screen, double zoom, double deadBand = 0.001)
     {
         // Held to the limits here, so the spot under the fingers stays put at the closest and furthest zoom too.
