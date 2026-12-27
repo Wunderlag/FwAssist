@@ -34,7 +34,8 @@ test('a cut-off map file is dropped and named, and the app starts', async t => {
   const path = await withStorage(phone, async () => {
     const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('fwassist-data');
     const maps = await (await (await root.getDirectoryHandle('files')).getDirectoryHandle('maps')).values().next();
-    const file = await maps.value.getFileHandle('map.pmtiles');
+    let file;
+    for await (const [name, handle] of maps.value.entries()) if (name.startsWith('map.pmtiles')) file = handle;
     const writer = await file.createWritable({ keepExistingData: true });
     await writer.truncate((await file.getFile()).size >> 1);
     await writer.close();
@@ -59,7 +60,10 @@ const mapSize = phone => withStorage(phone, async () => {
   try {
     const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('fwassist-data');
     const maps = await (await (await root.getDirectoryHandle('files')).getDirectoryHandle('maps')).values().next();
-    return (await (await maps.value.getFileHandle('map.pmtiles')).getFile()).size;
+    for await (const [name, handle] of maps.value.entries()) {
+      if (name.startsWith('map.pmtiles')) return (await handle.getFile()).size;
+    }
+    return 0;
   } catch {
     return 0;
   }

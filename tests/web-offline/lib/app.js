@@ -121,7 +121,14 @@ class Phone {
   async install() {
     const page = await this.open();
     await shellStored(page);
+    await this.firstStart(page);
     return page;
+  }
+
+  /** Until the app is up and at rest after a start that nothing was stored for. */
+  async firstStart(page) {
+    await appUp(page);
+    await settled(page);
   }
 }
 

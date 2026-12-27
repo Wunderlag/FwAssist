@@ -2,9 +2,10 @@
 //
 // .NET in the browser has a file system in memory only, so what the app writes under /data would
 // be gone with the page. Before the app starts, everything stored in the site's private storage
-// (OPFS) is copied into /data; while it runs, what changed there is copied back. A list of the
-// stored files with their sizes is written last, and only what that list names is taken back at
-// the next start, so a copy cut off half-way is never taken for a whole file.
+// (OPFS) is copied into /data; while it runs, what changed there is copied back. A stored file is
+// never written over: new content goes into a file of its own, then the list that names it is
+// written, and only then is the old file removed. Only what the list names is taken back at the
+// next start, so an interruption at any moment leaves the old files or the new ones, whole.
 import { dotnet } from './_framework/dotnet.js';
 
 // build.json is written by scripts/web-spike/build.sh; this file is named in the import map with
@@ -20,6 +21,9 @@ const state = {
   restoredBytes: 0,
   restoreMs: null,
   dropped: [],
+  unreadable: [],
+  storageFailed: false,
+  settings: {},
   keptBytes: 0,
   adopted: false,
   migrated: false,
@@ -121,8 +125,14 @@ function store(message, transfer = []) {
 }
 
 let FS;
-let saved = new Map(); // path under /data -> { size, sha, stamp, cold }
+// path under /data -> { size, sha, stamp, cold, at }, `at` being the name it is stored under: the
+// path with the number of the list that brought it in. An entry with `unreadable` is on the device
+// but could not be read at this start, so /data does not have it.
+let saved = new Map();
 let listNumber = 0;
+
+const pathOf = at => at.replace(/~\d+$/, '');
+const numberOf = at => Number(/~(\d+)$/.exec(at)?.[1] ?? 0);
 
 const hex = buffer => [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, '0')).join('');
 const sha256 = async buffer => hex(await crypto.subtle.digest('SHA-256', buffer));
@@ -178,6 +188,23 @@ async function readList(root) {
   return { list: best, found };
 }
 
+// What is stored is proven to be no use: gone, or not what the list says. Only this removes a file;
+// any other failure, such as a phone out of memory, says nothing about the file itself.
+class Damaged extends Error {}
+
+async function readStored(root, at, entry) {
+  let file;
+  try {
+    file = await fileAt(root, 'files/' + at);
+  } catch (e) {
+    if (e.name === 'NotFoundError') throw new Damaged('fehlt');
+    throw e;
+  }
+
+  if (entry && file.size !== entry.size) throw new Damaged(`${file.size} statt ${entry.size} Bytes`);
+  return file;
+}
+
 async function restore() {
   const begun = performance.now();
   try { FS.mkdir(DATA); } catch { /* exists */ }
@@ -200,12 +227,19 @@ async function restore() {
       } catch { /* none, or not readable: handled below */ }
     }
   } catch (e) {
+    state.storageFailed = true;
     note('Gespeicherte Daten lesen', e);
   }
 
   let onDevice = [];
   if (files) {
-    try { onDevice = await listStored(files, '', []); } catch (e) { note('Gespeicherte Daten lesen', e); }
+    try {
+      onDevice = await listStored(files, '', []);
+    } catch (e) {
+      // Without a list either, it is unknown what is there: nothing may be written over it.
+      if (!listed) state.storageFailed = true;
+      note('Gespeicherte Daten lesen', e);
+    }
   }
 
   // Neither list can be read, yet files are there: they are taken as they are instead of thrown
@@ -213,33 +247,45 @@ async function restore() {
   // is used: a Kartenpaket against its own pack.json, a document against its Wehr's index.
   if (!listed && onDevice.length > 0) {
     state.adopted = true;
-    listed = Object.fromEntries(onDevice.map(path => [path, null]));
+    // Of a file stored twice, the one written last.
+    listed = {};
+    for (const at of [...onDevice].sort((x, y) => numberOf(x) - numberOf(y))) listed[pathOf(at)] = { at };
   }
 
+  // New files are named after the next number, which must not be the name of one that is kept.
+  listNumber = onDevice.reduce((highest, at) => Math.max(highest, numberOf(at)), listNumber);
+
   for (const [path, entry] of Object.entries(listed ?? {})) {
+    const at = entry.at ?? path;
+    const target = `${DATA}/${path}`;
+    const cold = isCold(path);
+    let sha = entry.sha ?? null;
     try {
-      const file = await fileAt(root, 'files/' + path);
-      if (entry && file.size !== entry.size) throw new Error(`${file.size} statt ${entry.size} Bytes`);
-      const target = `${DATA}/${path}`;
+      const file = await readStored(root, at, entry.size === undefined ? null : entry);
       makeFolders(target);
-      const cold = isCold(path);
-      let sha = entry?.sha ?? null;
       if (cold) {
         FS.writeFile(target, new Uint8Array(0));
       } else {
         const buffer = await file.arrayBuffer();
         const found = await sha256(buffer);
-        if (sha && sha !== found) throw new Error('Prüfsumme stimmt nicht');
+        if (sha && sha !== found) throw new Damaged('Prüfsumme stimmt nicht');
         sha = found;
         FS.writeFile(target, new Uint8Array(buffer));
         state.restoredBytes += file.size;
       }
 
-      saved.set(path, { size: file.size, sha, stamp: +FS.stat(target).mtime, cold });
+      saved.set(path, { size: file.size, sha, stamp: +FS.stat(target).mtime, cold, at });
       state.restoredFiles++;
       state.keptBytes += file.size;
     } catch (e) {
-      state.dropped.push(`${path} (${e.message})`);
+      try { FS.unlink(target); } catch { /* never written */ }
+      if (e instanceof Damaged) {
+        state.dropped.push(`${path} (${e.message})`);
+      } else {
+        saved.set(path, { size: entry.size ?? 0, sha, stamp: null, cold, at, unreadable: true });
+        state.unreadable.push(path);
+        note(`${path} lesen`, e);
+      }
     }
   }
 
@@ -247,18 +293,20 @@ async function restore() {
 
   // What a copy that was cut off left behind is not on the list; it only takes up room. A file that
   // failed its check goes too: kept, it would fail again at every start and never be loaded anew.
-  for (const path of onDevice) {
-    if (!saved.has(path)) await store({ op: 'remove', path: 'files/' + path }).catch(e => note('Speicher aufräumen', e));
+  const inUse = new Set([...saved.values()].map(f => f.at));
+  for (const at of onDevice) {
+    if (!inUse.has(at)) await store({ op: 'remove', path: 'files/' + at }).catch(e => note('Speicher aufräumen', e));
   }
 
   // Both lists are written anew wherever one was missing or unreadable, so the next damage
   // meets two good ones again.
   if (state.dropped.length > 0 || state.adopted || state.migrated || state.listsDamaged > 0) {
-    await writeList().then(writeList).catch(e => note('Sichern auf dem Gerät', e));
+    await writeLists(saved).catch(e => note('Sichern auf dem Gerät', e));
     if (state.migrated) await store({ op: 'remove', path: 'manifest.json' }).catch(() => {});
   }
 
   if (state.dropped.length > 0 || state.adopted) toast('Gespeicherte Daten waren beschädigt. Siehe STATUS.');
+  else if (state.unreadable.length > 0 || state.storageFailed) toast('Gespeicherte Daten sind gerade nicht lesbar. Siehe STATUS.');
 }
 
 function walk(folder, prefix, out) {
@@ -272,56 +320,90 @@ function walk(folder, prefix, out) {
   return out;
 }
 
-async function writeList() {
+async function writeList(files) {
   listNumber++;
-  const list = { number: listNumber, files: Object.fromEntries([...saved].map(([path, f]) => [path, { size: f.size, sha: f.sha }])) };
+  const entry = f => ({ size: f.size, sha: f.sha, at: f.at });
+  const list = { number: listNumber, files: Object.fromEntries([...files].map(([path, f]) => [path, entry(f)])) };
   const buffer = new TextEncoder().encode(JSON.stringify(list)).buffer;
   await store({ op: 'write', path: LISTS[listNumber % LISTS.length], buffer }, [buffer]);
 }
 
-async function save() {
-  if (state.saving || !FS) return;
-  const now = walk(DATA, '', new Map());
+// The first write is the switch from the old files to the new ones; the second brings the other
+// list up to date, so that it does not name files that are about to be removed.
+const writeLists = files => writeList(files).then(() => writeList(files));
+
+const folderOf = path => path.slice(0, path.lastIndexOf('/') + 1);
+
+// The stored files the app has deleted. One that could not be read at the start is missing from
+// /data without having been deleted; it goes only together with the last of its folder.
+function deletedSince(now) {
+  const gone = [...saved].filter(([path, f]) => !f.unreadable && !now.has(path)).map(([path]) => path);
+  const emptied = new Set(gone.map(folderOf).filter(folder => ![...now.keys()].some(path => path.startsWith(folder))));
+  const withThem = [...saved].filter(([path, f]) => f.unreadable && emptied.has(folderOf(path))).map(([path]) => path);
+  return [...gone, ...withThem];
+}
+
+const changedSince = now => [...now].filter(([path, f]) => {
+  const old = saved.get(path);
   // A cold file is known by its time alone: its copy here is empty, and the app writes a new
   // version of a document under a new name.
-  const changed = [...now].filter(([path, f]) => {
-    const old = saved.get(path);
-    return !old || old.stamp !== f.stamp || (!old.cold && old.size !== f.size);
-  });
-  const removed = [...saved.keys()].filter(path => !now.has(path));
+  return !old || old.stamp !== f.stamp || (!old.cold && old.size !== f.size);
+});
+
+async function save() {
+  if (state.saving || state.storageFailed || !FS) return;
+  const now = walk(DATA, '', new Map());
+  const changed = changedSince(now);
+  const removed = deletedSince(now);
   if (changed.length === 0 && removed.length === 0) return;
 
   state.saving = true;
+  const written = [];
+  let listed = false;
   try {
+    const next = new Map(saved);
+    const suffix = '~' + (listNumber + 1);
     let bytes = 0;
     for (const [path, f] of changed) {
-      const target = `${DATA}/${path}`;
-      const data = FS.readFile(target);
+      const data = FS.readFile(`${DATA}/${path}`);
       const buffer = data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
       bytes += data.byteLength;
-      const cold = isCold(path);
-      const { sha } = await store({ op: 'write', path: 'files/' + path, buffer }, [buffer]);
-      let stamp = f.stamp;
-      if (cold) {
-        FS.truncate(target, 0);
-        stamp = +FS.stat(target).mtime;
-      }
-
-      saved.set(path, { size: f.size, sha, stamp, cold });
+      const at = path + suffix;
+      written.push(at);
+      const { sha } = await store({ op: 'write', path: 'files/' + at, buffer }, [buffer]);
+      next.set(path, { size: f.size, sha, stamp: f.stamp, cold: isCold(path), at });
     }
 
-    for (const path of removed) {
-      await store({ op: 'remove', path: 'files/' + path });
-      saved.delete(path);
+    for (const path of removed) next.delete(path);
+
+    // The files of a Kartenpaket belong together. Had the app replaced one while they were being
+    // written, the list would name some of the old pack and some of the new: the next round
+    // starts over with what is there now.
+    const still = walk(DATA, '', new Map());
+    if (changed.some(([path, f]) => still.get(path)?.stamp !== f.stamp || still.get(path)?.size !== f.size)) return;
+
+    const old = [...saved].filter(([path, f]) => next.get(path)?.at !== f.at).map(([, f]) => f.at);
+    // From here on the new list may be on the device, even if the write reports a failure.
+    listed = true;
+    await writeLists(next);
+    saved = next;
+
+    for (const [path] of changed) {
+      const f = saved.get(path);
+      if (!f.cold) continue;
+      FS.truncate(`${DATA}/${path}`, 0);
+      f.stamp = +FS.stat(`${DATA}/${path}`).mtime;
     }
 
-    await writeList();
+    for (const at of old) await store({ op: 'remove', path: 'files/' + at }).catch(e => note('Speicher aufräumen', e));
     state.savedAt = new Date();
     toast(changed.length > 0 ? `Auf dem Gerät gesichert (${mb(bytes)})` : 'Auf dem Gerät gelöscht');
   } catch (e) {
     note('Sichern auf dem Gerät', e);
     toast('Sichern fehlgeschlagen. Siehe STATUS.');
   } finally {
+    // Half a set, or one the app has overtaken: no list names it.
+    if (!listed) for (const at of written) await store({ op: 'remove', path: 'files/' + at }).catch(() => {});
     state.saving = false;
   }
 }
@@ -329,6 +411,16 @@ async function save() {
 // For the document viewer in services.js: a file that is not stored yet is read from memory.
 globalThis.fwassistData = {
   store: STORE,
+  // The name a file is stored under; it changes with every new version.
+  storedAt: path => 'files/' + (saved.get(path)?.at ?? path),
+  settingsProblem(key, problem) {
+    if (problem) {
+      state.settings[key] = problem;
+      toast(problem + ' Siehe STATUS.');
+    } else {
+      delete state.settings[key];
+    }
+  },
   read(path) {
     const entry = saved.get(path);
     if (entry?.cold || !FS) return null;
@@ -389,6 +481,7 @@ async function report() {
   }
   add('Beim Start zurückgeholt', `${state.restoredFiles} Dateien, ${mb(state.keptBytes)}, davon ${mb(state.restoredBytes)} geprüft in den Arbeitsspeicher, in ${state.restoreMs === null ? '?' : sec(state.restoreMs)}`);
   if (state.dropped.length > 0) add('Verworfen (beschädigt)', state.dropped.join(', '));
+  if (state.unreadable.length > 0) add('Gerade nicht lesbar (behalten)', state.unreadable.join(', '));
   if (state.adopted) add('Dateiliste', 'beide Listen unlesbar, vorhandene Dateien übernommen');
   else if (state.listsDamaged > 0) add('Dateiliste', `${state.listsDamaged} von 2 unlesbar, die andere benutzt`);
   let total = 0;
@@ -397,7 +490,7 @@ async function report() {
   for (const path of [...saved.keys()].sort()) lines.push(`  ${path} (${mb(saved.get(path).size)})`);
   let settings = 0;
   try { settings = (localStorage.getItem('fwassist.settings') ?? '').length + (localStorage.getItem('fwassist.device-only') ?? '').length; } catch { /* blocked */ }
-  add('Einstellungen', `${settings} Zeichen`);
+  add('Einstellungen', [`${settings} Zeichen`, ...Object.values(state.settings)].join(', '));
   const { follow, frames } = state;
   add('Scrollen', frames.count === 0 ? 'noch nicht gemessen (erst mit dem Finger scrollen)'
     : `${Math.round(frames.count / frames.ms * 1000)} Bilder je Sekunde über ${sec(frames.ms)}, ${frames.late} von ${frames.count} verspätet, längste Pause ${Math.round(frames.worst)} ms`);
@@ -435,12 +528,19 @@ async function readiness() {
   let shell = null;
   try {
     const expected = await fetch('precache.json').then(r => r.json()).then(j => Object.keys(j.files).length);
-    const names = await caches.keys();
-    const name = names.find(n => n === 'fwassist-shell-' + BUILD);
-    const stored = name ? (await (await caches.open(name)).keys()).length : 0;
-    shell = { expected, stored, controlled: !!navigator.serviceWorker?.controller };
+    const names = (await caches.keys()).filter(n => n.startsWith('fwassist-shell-'));
+    const count = async name => (await (await caches.open(name)).keys()).length;
+    const own = names.find(n => n === 'fwassist-shell-' + BUILD);
+    shell = { expected, stored: own ? await count(own) : 0, controlled: !!navigator.serviceWorker?.controller, newer: false };
+    // The list is the last file a worker stores: a cache that holds it is a whole build. When a new
+    // build takes over, this page's own is deleted, while the page runs on from memory.
+    for (const name of own ? [] : names) {
+      if (await (await caches.open(name)).match(new URL('precache.json', location.href))) shell.newer = shell.controlled;
+    }
   } catch { /* no list, no cache: not installed */ }
-  if (shell && shell.controlled && shell.stored >= shell.expected) {
+  if (shell?.newer) {
+    add('hint', 'Neue Version geladen', 'App schließen und neu öffnen. Sie startet ohne Netz.');
+  } else if (shell && shell.controlled && shell.stored >= shell.expected) {
     add('ok', 'App ist vollständig auf dem Gerät', `Version ${BUILD}, ${shell.stored} Dateien. Sie startet ohne Netz.`);
   } else if (shell && shell.stored >= shell.expected) {
     add('hint', 'App ist geladen, aber noch nicht aktiv', 'App einmal schließen und neu öffnen, dann startet sie ohne Netz.');
@@ -463,6 +563,17 @@ async function readiness() {
     add('hint', 'Dateiliste war beschädigt', 'Die vorhandenen Dateien wurden übernommen. Bitte Karte und Dokumente einmal öffnen und prüfen.');
   }
 
+  if (state.unreadable.length > 0) {
+    add('bad', 'Gespeicherte Dateien gerade nicht lesbar', `${state.unreadable.join(', ')}. Sie bleiben auf dem Gerät. App schließen und neu öffnen, vorher andere Apps schließen.`);
+  }
+  if (state.storageFailed) {
+    add('bad', 'Speicher des Telefons nicht lesbar', 'Neues wird jetzt nicht gesichert. App schließen und neu öffnen.');
+  }
+  for (const problem of Object.values(state.settings)) {
+    add('bad', problem, 'Speicherplatz auf dem Telefon prüfen und die Eingabe wiederholen.');
+  }
+
+  const readable = path => saved.has(path) && !saved.get(path).unreadable;
   const packs = folders('maps');
   if (packs.length === 0) {
     add('hint', 'Kein Kartenpaket auf dem Gerät', 'Die Hydrantenkarte braucht eines: Einstellungen → KARTENPAKETE, mit Netz. Alle anderen Helfer arbeiten ohne.');
@@ -470,8 +581,8 @@ async function readiness() {
   for (const pack of packs) {
     const info = readJson(`maps/${pack}/installed.json`);
     const name = info?.Name ?? info?.name ?? pack;
-    const whole = saved.has(`maps/${pack}/map.pmtiles`) && info !== null;
-    const roads = saved.has(`maps/${pack}/roads.gpkg`);
+    const whole = readable(`maps/${pack}/map.pmtiles`) && info !== null;
+    const roads = readable(`maps/${pack}/roads.gpkg`);
     if (!whole) add('bad', `Kartenpaket ${name} ist unvollständig`, 'Mit Netz neu laden: Einstellungen → KARTENPAKETE.');
     else if (roads) add('ok', `Kartenpaket ${name}`, `${mb(sizeUnder(`maps/${pack}/`))}, mit Straßennetz für den Schlauchweg. Geprüft beim Start.`);
     else add('hint', `Kartenpaket ${name} ohne Straßennetz`, `${mb(sizeUnder(`maps/${pack}/`))}. Für den Schlauchweg über die Straße fehlt das Straßennetz: Einstellungen → KARTENPAKETE.`);
@@ -543,11 +654,14 @@ $('diag-reset').addEventListener('click', async () => {
   clearInterval(saveTimer);
   state.saving = true;
   try {
-    for (const registration of await navigator.serviceWorker?.getRegistrations?.() ?? []) await registration.unregister();
-    for (const name of await caches.keys()) await caches.delete(name);
+    // The address is shared with other pages of the same owner: only what is this app's own goes.
+    const scope = new URL('./', location.href).href;
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (registration?.scope === scope) await registration.unregister();
+    for (const name of await caches.keys()) if (name.startsWith('fwassist-shell-')) await caches.delete(name);
     worker.terminate();
     await (await navigator.storage.getDirectory()).removeEntry(STORE, { recursive: true }).catch(() => {});
-    localStorage.clear();
+    for (const key of Object.keys(localStorage)) if (key.startsWith('fwassist.')) localStorage.removeItem(key);
   } finally {
     location.reload();
   }

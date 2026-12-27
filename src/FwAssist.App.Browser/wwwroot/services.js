@@ -559,6 +559,12 @@ document.addEventListener('touchstart', event => {
   if (event.touches.length === 1 && event.touches[0].clientX <= BACK_EDGE && event.target.closest?.('#out')) event.preventDefault();
 }, { capture: true, passive: false });
 
+// ---- Settings that could not be read or written: STATUS names them ----
+
+export function settingsProblem(key, problem) {
+  globalThis.fwassistData?.settingsProblem(key, problem);
+}
+
 // ---- Document viewer: an overlay over the app ----
 
 let viewer = null;
@@ -577,7 +583,7 @@ async function documentBlob(path, mime) {
   const waiting = globalThis.fwassistData?.read(path);
   if (waiting && waiting.byteLength > 0) return new Blob([waiting], { type: mime });
   let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(globalThis.fwassistData?.store ?? 'fwassist-data');
-  const parts = ('files/' + path).split('/');
+  const parts = (globalThis.fwassistData?.storedAt(path) ?? 'files/' + path).split('/');
   const name = parts.pop();
   for (const part of parts) dir = await dir.getDirectoryHandle(part);
   const file = await (await dir.getFileHandle(name)).getFile();
