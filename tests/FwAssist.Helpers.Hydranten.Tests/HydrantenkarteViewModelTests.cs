@@ -1656,4 +1656,80 @@ public class HydrantenkarteViewModelTests
         Assert.Equal("privat", vm.KartenLage);
         Assert.Equal(["Zugang"], vm.WeitereAngaben.Select(d => d.Label));
     }
+
+    [Theory]
+    [InlineData(412, 852, Kartenanordnung.Gestapelt)]
+    [InlineData(915, 350, Kartenanordnung.Seite)]
+    [InlineData(1194, 774, Kartenanordnung.SeiteMitKarte)]
+    [InlineData(834, 1134, Kartenanordnung.Spalten)]
+    [InlineData(800, 500, Kartenanordnung.Gestapelt)]
+    public void The_size_of_the_page_decides_the_layout(double width, double height, Kartenanordnung expected) =>
+        Assert.Equal(expected, HydrantenkarteViewModel.AnordnungFuer(width, height));
+
+    [Fact]
+    public async Task With_room_for_both_the_list_and_its_numbers_stay_beside_the_card()
+    {
+        var vm = await Open(North(1), North(2));
+        vm.Passe(1194, 774);
+        vm.TapCommand.Execute(Marktplatz);
+        vm.NaechsteHydrantenCommand.Execute(null);
+
+        vm.WaehleCommand.Execute(vm.Nearest[1]);
+
+        Assert.True(vm.HasSelected);
+        Assert.Equal(2, vm.Nearest.Count);
+        Assert.NotNull(vm.Nummern);
+        Assert.True(vm.ShowsActions);
+
+        vm.KarteSchliessenCommand.Execute(null);
+
+        Assert.False(vm.HasSelected);
+        Assert.Equal(2, vm.Nearest.Count);
+    }
+
+    [Fact]
+    public async Task Turning_the_tablet_with_a_card_open_loses_neither_the_card_nor_the_list()
+    {
+        var vm = await Open(North(1), North(2));
+        vm.TapCommand.Execute(Marktplatz);
+        vm.NaechsteHydrantenCommand.Execute(null);
+        vm.WaehleCommand.Execute(vm.Nearest[1]);
+        Assert.False(vm.HasNearest);
+
+        vm.Passe(1194, 774);
+
+        Assert.True(vm.HasSelected);
+        Assert.Equal(2, vm.Nearest.Count);
+
+        vm.Passe(412, 852);
+
+        Assert.True(vm.HasSelected);
+        Assert.False(vm.HasNearest);
+
+        vm.KarteSchliessenCommand.Execute(null);
+
+        Assert.Equal(2, vm.Nearest.Count);
+    }
+
+    [Fact]
+    public async Task Moving_or_deleting_the_vehicle_beside_an_open_card_closes_the_card()
+    {
+        var vm = await Open(North(1), North(2));
+        vm.Passe(1194, 774);
+        vm.TapCommand.Execute(Marktplatz);
+        vm.NaechsteHydrantenCommand.Execute(null);
+        vm.WaehleCommand.Execute(vm.Nearest[0]);
+
+        vm.FahrzeugVerschiebenCommand.Execute(null);
+
+        Assert.True(vm.IsPlacing);
+        Assert.False(vm.HasSelected);
+
+        vm.VerschiebenAbbrechenCommand.Execute(null);
+        vm.WaehleCommand.Execute(vm.Nearest[0]);
+        vm.FahrzeugLoeschenCommand.Execute(null);
+
+        Assert.True(vm.IsConfirmingLoeschen);
+        Assert.False(vm.HasSelected);
+    }
 }

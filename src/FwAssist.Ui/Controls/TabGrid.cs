@@ -79,11 +79,8 @@ public sealed class TabGrid : Panel
             return default;
         }
 
-        var widestWord = 0.0;
-        foreach (var child in children)
-        {
-            widestWord = Math.Max(widestWord, NarrowestWidth(child));
-        }
+        // One column is one column, however long the words are.
+        var widestWord = Columns > 1 ? children.Max(NarrowestWidth) : 0;
 
         _columns = ColumnsFor(children.Count, Columns, availableSize.Width, widestWord, ColumnSpacing);
         _rowHeights = new double[(children.Count + _columns - 1) / _columns];

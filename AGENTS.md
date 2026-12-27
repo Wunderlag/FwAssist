@@ -109,8 +109,10 @@ first and checked on a tablet second (`make emulator-tablet`).
   `TabStripTests` lists every helper that has them (#100).
 - **Width.** A page is at most `ContentMaxWidth` wide (640 dp, `Theme/Tokens.axaml`) and sits in
   the middle of a tablet or a phone held sideways; `ShellView` sees to that, a view does not. A
-  page that needs the screen, as the Hydrantenkarte does, has the class `wide`.
-  `ContentColumnTests` walks every page (#129).
+  page that needs the screen has the class `wide` and lays itself out by the size of the window,
+  never by the device: the Übersicht puts its groups beside each other, the Hydrantenkarte its
+  list beside the map (`Kartenanordnung`). `ContentColumnTests` walks every page (#129),
+  `TabletLayoutTests` the two wide ones.
 - **Daylight.** Use the token colours, and never carry meaning by colour alone.
 - **Light and dark.** DARSTELLUNG in Einstellungen is SYSTEM, HELL or DUNKEL (`ThemeSection`), and
   SYSTEM follows the phone. Every colour is a key of `Theme/Palette.Dark.axaml` and

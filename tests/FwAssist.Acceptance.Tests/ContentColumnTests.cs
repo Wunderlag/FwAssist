@@ -11,8 +11,8 @@ using FwAssist.Ui.Views;
 namespace FwAssist.Acceptance.Tests;
 
 // On a tablet or a phone held sideways a page keeps to one column in the middle instead of
-// stretching a tile or a button across the whole screen. The Hydrantenkarte is the page that
-// needs the screen (#129).
+// stretching a tile or a button across the whole screen. The Hydrantenkarte and the Übersicht use
+// the screen (#129); TabletLayoutTests holds how.
 public class ContentColumnTests
 {
     private const double Column = 640;
@@ -22,7 +22,7 @@ public class ContentColumnTests
     {
         get
         {
-            var pages = new TheoryData<string> { "Übersicht", "Einstellungen", "Info" };
+            var pages = new TheoryData<string> { "Einstellungen", "Info" };
             foreach (var module in CompositionRoot.Modules.Where(m => m.Id != HydrantenModule.HelperId))
             {
                 pages.Add(module.Id);
@@ -88,10 +88,12 @@ public class ContentColumnTests
         Assert.Equal(0, bounds.X, precision: 0);
     }
 
-    [AvaloniaFact]
-    public void The_Hydrantenkarte_keeps_the_whole_screen()
+    [AvaloniaTheory]
+    [InlineData("Übersicht")]
+    [InlineData(HydrantenModule.HelperId)]
+    public void The_overview_and_the_Hydrantenkarte_keep_the_whole_screen(string page)
     {
-        var phone = Open(HydrantenModule.HelperId, Tablet);
+        var phone = Open(page, Tablet);
 
         var bounds = PageBounds(phone);
 
