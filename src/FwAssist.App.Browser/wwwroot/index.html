@@ -27,6 +27,8 @@ body { font: 16px/1.4 -apple-system, system-ui, sans-serif; background: #f4f5f7;
 #boot h1 { margin: 0; font-size: 28px; }
 #boot-error { color: #a50e24; white-space: pre-wrap; word-break: break-word; text-align: left; max-width: 100%; font: 13px/1.4 ui-monospace, monospace; }
 #diag-open { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 6px); right: 8px; z-index: 20; min-width: 48px; height: 32px; border: 1px solid #8a8f98; border-radius: 16px; background: rgba(255, 255, 255, .85); color: #1b1d21; font: 600 12px/1 -apple-system, system-ui, sans-serif; }
+/* On an unfolded phone the way back is on the right (ShellView, the same sizes): STATUS stands beside it. */
+@media (min-width: 840px) and (max-width: 999.98px) and (min-height: 500.02px) { #diag-open { right: 64px; } }
 #diag { position: fixed; inset: 0; z-index: 30; display: none; flex-direction: column; background: #fff; padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px); }
 #diag.open { display: flex; }
 #diag h2 { margin: 0 0 8px; font-size: 20px; }
