@@ -572,6 +572,49 @@ $('diag-reset').addEventListener('click', async () => {
   }
 });
 
+// ---- A list that keeps up with the finger ----
+
+// Avalonia reads a finger's move in a task of its own. The browser runs that task after it has
+// drawn the frame, so the list is one frame behind the finger. Here the move is read and laid out
+// at once, before the frame. Both calls go into Avalonia's and the app's .NET side; when
+// Avalonia renames its own, this does nothing and the list trails as before.
+async function followFinger(runtime) {
+  try {
+    const avalonia = (await runtime.getAssemblyExports('Avalonia.Browser.dll')).Avalonia?.Browser?.Interop?.InputHelper;
+    const pump = (await runtime.getAssemblyExports(runtime.getConfig().mainAssemblyName)).FwAssist?.App?.Browser?.BrowserFramePump;
+    if (typeof avalonia?.FlushInputSync !== 'function' || typeof pump?.Run !== 'function') return;
+    let pumped = false;
+    let moves = 0;
+    let recent = 0;
+    const follow = e => {
+      // Once a frame: on a phone that cannot keep up, the moves in between wait for Avalonia's own
+      // task and are laid out together, as before.
+      if (e.pointerType !== 'touch' || pumped) return;
+      pumped = true;
+      requestAnimationFrame(() => { pumped = false; });
+      const begun = performance.now();
+      try {
+        avalonia.FlushInputSync();
+        pump.Run();
+      } catch {
+        removeEventListener('pointermove', follow);
+        document.documentElement.dataset.followsFinger = 'no';
+        return;
+      }
+      // A phone that needs most of a frame for this loses frames instead of gaining one: back to
+      // Avalonia's own way for the rest of this start.
+      recent = recent * 0.9 + (performance.now() - begun) * 0.1;
+      if (++moves >= 30 && recent > 8) {
+        removeEventListener('pointermove', follow);
+        document.documentElement.dataset.followsFinger = 'too slow';
+      }
+    };
+    // On the window, so Avalonia's own listener on its element has queued the move already.
+    addEventListener('pointermove', follow);
+    document.documentElement.dataset.followsFinger = 'yes';
+  } catch { /* The list trails the finger by a frame, as without this. */ }
+}
+
 // ---- Start ----
 
 let saveTimer;
@@ -594,6 +637,8 @@ try {
       setTimeout(() => { $('boot').style.display = 'none'; }, 300);
     }
   }).observe($('out'), { childList: true, subtree: true });
+
+  followFinger(runtime);
 
   $('boot-status').textContent = 'App startet …';
   await runtime.runMain(runtime.getConfig().mainAssemblyName, [location.origin + location.pathname]);
