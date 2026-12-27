@@ -89,6 +89,12 @@ async function loadMapPack(phone, page) {
   return storedFiles(page);
 }
 
+/** STATUS, by the button that is always there. */
+async function openStatus(page) {
+  await page.click('#diag-open');
+  await page.waitForSelector('#diag.open', { timeout: 10000 });
+}
+
 /** A page of the site's origin without the app running, to change what is stored. */
 async function withStorage(phone, action, argument) {
   await phone.close();
@@ -108,4 +114,4 @@ const ownRequests = (phone, mark) => phone.server.requestsSince(mark)
 
 const failedRequests = page => page.problems.requestFailed.filter(r => !/\/sw\.js(\?| )/.test(r));
 
-module.exports = { failedRequests, home, loadMapPack, openEveryHelper, ownRequests, storedFiles, withStorage };
+module.exports = { failedRequests, home, loadMapPack, openEveryHelper, openStatus, ownRequests, storedFiles, withStorage };

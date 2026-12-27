@@ -46,6 +46,9 @@ site to `gh-pages`. GitHub Pages serves it once the repository's Pages source is
 
 - `sw.js` stores a build only whole: every file is checked against the SHA-256 in `precache.json`
   before it is kept, and a build that fails stays out while the old one goes on serving.
+- A new build is looked for at every start and by AUF NEUE VERSION PRÜFEN in STATUS. Once it is stored
+  whole the app offers NEU STARTEN, for 15 seconds on a bar and in STATUS until it is used. It never
+  restarts by itself, and not while a Kartenpaket or a document is loading or not yet stored.
 - `main.js` keeps two lists of the stored files and writes them in turn, with each file's size and
   SHA-256. A file that fails its check at the start is dropped and named under STATUS; with both
   lists unreadable the files on the device are kept as they are, since only a network brings them back.

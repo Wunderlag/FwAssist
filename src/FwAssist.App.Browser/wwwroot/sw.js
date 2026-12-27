@@ -12,6 +12,12 @@ const PARALLEL = 6;
 
 const hex = buffer => [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, '0')).join('');
 
+// Tells the open pages how far the download is. That is for show only: it never fails an install.
+async function tell(done, total) {
+  const pages = await self.clients.matchAll({ includeUncontrolled: true }).catch(() => []);
+  for (const page of pages) page.postMessage({ type: 'install', build: BUILD, done, total });
+}
+
 async function fetchChecked(cache, path, sha) {
   const response = await fetch(new Request(new URL(path, SCOPE), { cache: 'no-store' }));
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
@@ -37,8 +43,13 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(CACHE);
   try {
     const todo = Object.entries(list.files);
+    const total = todo.length;
+    let done = 0;
     await Promise.all(Array.from({ length: PARALLEL }, async () => {
-      for (let next = todo.pop(); next; next = todo.pop()) await fetchChecked(cache, next[0], next[1]);
+      for (let next = todo.pop(); next; next = todo.pop()) {
+        await fetchChecked(cache, next[0], next[1]);
+        await tell(++done, total);
+      }
     }));
     // Last, so that a cache holding the list is a whole one.
     await cache.put(new URL('precache.json', SCOPE), new Response(text, { headers: { 'content-type': 'application/json' } }));

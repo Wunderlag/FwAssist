@@ -68,14 +68,128 @@ function toast(text) {
 // ---- The shell: the app's own files, kept by the service worker ----
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(e => fail('Offline-Hülle', e));
-  if (!state.hadShell) {
-    navigator.serviceWorker.ready.then(() => toast('App ist jetzt ohne Netz startbar'));
-  } else {
-    // A newer build has been stored whole and has taken over; this page still runs the old one.
-    navigator.serviceWorker.addEventListener('controllerchange', () => toast('Neue Version geladen. App schließen und neu öffnen.'));
+  navigator.serviceWorker.register('sw.js').then(followUpdates).catch(e => fail('Offline-Hülle', e));
+  if (!state.hadShell) navigator.serviceWorker.ready.then(() => toast('App ist jetzt ohne Netz startbar'));
+}
+
+// Whether a newer build is stored whole and has taken over, while this page still runs the old one.
+// The list is the last file a worker stores: a cache that holds it is a whole build. When a new
+// build takes over, this page's own is deleted; the page runs on from memory.
+async function newerIsStored() {
+  if (!navigator.serviceWorker?.controller) return false;
+  const names = (await caches.keys()).filter(n => n.startsWith('fwassist-shell-'));
+  if (names.includes('fwassist-shell-' + BUILD)) return false;
+  for (const name of names) {
+    if (await (await caches.open(name)).match(new URL('precache.json', location.href))) return true;
+  }
+  return false;
+}
+
+// ---- A new version: looked for by the browser at every start and by the button of STATUS ----
+//
+// It is loaded beside the one that runs and takes over only whole (sw.js), so nothing here can
+// leave the phone without an app. The page never restarts by itself: only on a tap.
+
+const UPDATE = {
+  idle: { button: 'AUF NEUE VERSION PRÜFEN', text: () => `Version ${BUILD}` },
+  checking: { text: () => 'Neue Version wird gesucht …' },
+  loading: { text: () => 'Neue Version wird geladen. Die App läuft so lange weiter.' },
+  current: { button: 'NOCH EINMAL PRÜFEN', text: () => `Keine neuere Version gefunden. Es läuft ${BUILD}.` },
+  unreachable: { button: 'NOCH EINMAL PRÜFEN', text: () => 'Keine Verbindung. Die App läuft mit der bisherigen Version weiter, auch ohne Netz.' },
+  failed: { button: 'NOCH EINMAL VERSUCHEN', text: () => 'Laden abgebrochen. Die bisherige Version bleibt vollständig auf dem Gerät.' },
+  ready: { button: 'NEU STARTEN', text: () => 'Neue Version ist geladen. Karten und Einstellungen bleiben erhalten.' },
+  restarting: { text: () => 'App startet neu …' },
+  busy: { button: 'NEU STARTEN', text: () => 'Karten oder Dokumente werden gerade geladen oder gesichert. Danach neu starten.' },
+};
+// A network that does not answer must not hold the button for minutes.
+const CHECK_MS = 20000;
+const BAR_MS = 15000;
+const RESTARTED = 'fwassist.restarted';
+
+let updatePhase = 'idle';
+let barTimer;
+
+function showUpdate(phase) {
+  updatePhase = phase;
+  const { button, text } = UPDATE[phase];
+  $('update').className = phase === 'busy' ? 'ready' : phase;
+  $('update-text').textContent = text();
+  $('update-button').disabled = !button;
+  $('update-button').textContent = button ?? 'BITTE WARTEN';
+  if (phase !== 'ready') $('update-bar').classList.remove('open');
+}
+
+// The bar goes by itself: it must not cover a map someone is reading. STATUS keeps the button.
+function offerRestart() {
+  if (['ready', 'restarting', 'busy'].includes(updatePhase)) return;
+  showUpdate('ready');
+  $('update-bar').classList.add('open');
+  clearTimeout(barTimer);
+  barTimer = setTimeout(() => $('update-bar').classList.remove('open'), BAR_MS);
+}
+
+function followInstall(installing) {
+  $('update-progress').removeAttribute('value');
+  showUpdate('loading');
+  installing.addEventListener('statechange', async () => {
+    if (installing.state === 'redundant' && updatePhase === 'loading') showUpdate('failed');
+    // The very first install has nothing to restart into: it is the build that runs.
+    else if (installing.state === 'activated') await newerIsStored() ? offerRestart() : showUpdate('idle');
+  });
+}
+
+function followUpdates(registration) {
+  navigator.serviceWorker.addEventListener('message', ({ data }) => {
+    if (data?.type === 'install' && data.build !== BUILD) $('update-progress').value = data.done / data.total;
+  });
+  navigator.serviceWorker.addEventListener('controllerchange', async () => { if (await newerIsStored()) offerRestart(); });
+  registration.addEventListener('updatefound', () => followInstall(registration.installing));
+  if (registration.installing) followInstall(registration.installing);
+}
+
+async function checkForUpdate() {
+  showUpdate('checking');
+  let timer;
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (!registration) throw new Error('kein Service Worker');
+    await Promise.race([
+      registration.update(),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('keine Antwort')), CHECK_MS); }),
+    ]);
+    if (await newerIsStored()) offerRestart();
+    // What it found is followed by followInstall, which has changed the phase by now.
+    else if (updatePhase === 'checking' && !registration.installing) showUpdate('current');
+  } catch {
+    if (updatePhase === 'checking') showUpdate('unreachable');
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+// A Kartenpaket or a document on its way in, or files not on the device yet, would be lost with the page. Before
+// the timer that saves runs, the app has not started and there is nothing of its own to save.
+async function restart() {
+  showUpdate('restarting');
+  for (let tries = 0; saveTimer !== undefined && !state.storageFailed && hasUnsaved(); tries++) {
+    if (isLoading() || tries === 100) {
+      showUpdate('busy');
+      showStatus();
+      return;
+    }
+
+    await save();
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+
+  try { sessionStorage.setItem(RESTARTED, '1'); } catch { /* only the word that it worked is missing */ }
+  location.reload();
+}
+
+$('update-button').addEventListener('click', () => updatePhase === 'ready' || updatePhase === 'busy' ? restart() : checkForUpdate());
+$('update-bar-restart').addEventListener('click', restart);
+$('update-bar-later').addEventListener('click', () => $('update-bar').classList.remove('open'));
+showUpdate('idle');
 
 async function shellStatus() {
   if (!('serviceWorker' in navigator)) return 'nicht verfügbar (kein Service Worker)';
@@ -407,6 +521,15 @@ const changedSince = now => [...now].filter(([path, f]) => {
   return !old || old.stamp !== f.stamp || (!old.cold && old.size !== f.size);
 });
 
+// A Kartenpaket or a document on its way in.
+const isLoading = (folder = DATA) => FS.readdir(folder).some(name => name !== '.' && name !== '..'
+  && (isUnfinished(name) || (FS.isDir(FS.stat(`${folder}/${name}`).mode) && isLoading(`${folder}/${name}`))));
+
+function hasUnsaved() {
+  const now = walk(DATA, '', new Map());
+  return state.saving || isLoading() || changedSince(now).length > 0 || deletedSince(now).length > 0;
+}
+
 async function save() {
   if (state.saving || state.storageFailed || !FS) return;
   const now = walk(DATA, '', new Map());
@@ -592,15 +715,10 @@ async function readiness() {
     const names = (await caches.keys()).filter(n => n.startsWith('fwassist-shell-'));
     const count = async name => (await (await caches.open(name)).keys()).length;
     const own = names.find(n => n === 'fwassist-shell-' + BUILD);
-    shell = { expected, stored: own ? await count(own) : 0, controlled: !!navigator.serviceWorker?.controller, newer: false };
-    // The list is the last file a worker stores: a cache that holds it is a whole build. When a new
-    // build takes over, this page's own is deleted, while the page runs on from memory.
-    for (const name of own ? [] : names) {
-      if (await (await caches.open(name)).match(new URL('precache.json', location.href))) shell.newer = shell.controlled;
-    }
+    shell = { expected, stored: own ? await count(own) : 0, controlled: !!navigator.serviceWorker?.controller, newer: await newerIsStored() };
   } catch { /* no list, no cache: not installed */ }
   if (shell?.newer) {
-    add('hint', 'Neue Version geladen', 'App schließen und neu öffnen. Sie startet ohne Netz.');
+    add('hint', 'Neue Version geladen', 'NEU STARTEN tippen, dann läuft sie. Sie startet auch ohne Netz.');
   } else if (shell && shell.controlled && shell.stored >= shell.expected) {
     add('ok', 'App ist vollständig auf dem Gerät', `Version ${BUILD}, ${shell.stored} Dateien. Sie startet ohne Netz.`);
   } else if (shell && shell.stored >= shell.expected) {
@@ -669,6 +787,7 @@ async function showStatus() {
   $('status-list').replaceChildren();
   $('diag-text').textContent = 'Wird gelesen …';
   $('diag').classList.add('open');
+  if (await newerIsStored().catch(() => false)) offerRestart();
   let lines = [];
   try { lines = await readiness(); } catch (e) { note('Status', e); }
   const bad = lines.filter(l => l.level === 'bad').length;
@@ -806,6 +925,12 @@ async function followFinger(runtime) {
 // ---- Start ----
 
 let saveTimer;
+let restarted = false;
+try {
+  restarted = sessionStorage.getItem(RESTARTED) !== null;
+  sessionStorage.removeItem(RESTARTED);
+} catch { /* blocked */ }
+
 try {
   try { state.persisted = await navigator.storage?.persist?.(); } catch { /* Safari decides by itself */ }
 
@@ -825,6 +950,7 @@ try {
       observer.disconnect();
       state.appMs = performance.now() - started;
       setTimeout(() => { $('boot').style.display = 'none'; }, 300);
+      if (restarted) toast('Neue Version läuft');
     }
   }).observe($('out'), { childList: true, subtree: true });
 
