@@ -53,8 +53,8 @@ def fetch(url, expected_sha256):
 ROADS_CHANGED = """
 ## Änderung für die Webversion von FwAssist
 
-Weggelassen sind die Lage der Knoten, die Art der Straßen und die Nummern in
-OpenStreetMap. Die Datei steht weiter unter der ODbL 1.0.
+Weggelassen sind die Lage der Knoten, die Rahmen um die Straßen, die Art der
+Straßen und die Nummern in OpenStreetMap. Die Datei steht weiter unter der ODbL 1.0.
 """
 
 
@@ -91,7 +91,8 @@ def make(pack, out, base_url):
     sizes = [web_zip.stat().st_size]
 
     if roads := pack.get("roads"):
-        roads_zip = out / f"{slug}-roads-v{pack['version']}-web.zip"
+        # A new name whenever small_roads.py changes: a browser may still hold the file of the old one.
+        roads_zip = out / f"{slug}-roads-v{pack['version']}-web2.zip"
         published = fetch(roads["downloadUrl"], roads["sha256"])
         (out / published.name).write_bytes(published.read_bytes())
         sizes.append(published.stat().st_size)

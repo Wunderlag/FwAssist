@@ -37,7 +37,7 @@ FwAssist.Ui.App.CreateShell = () => CompositionRoot.CreateShell(
         TimeProvider.System,
         new DispatcherTimerTicker(),
         new LocalStorageSettings("fwassist.settings"),
-        new RegionPackLibrary(new HttpClient(), "/data/maps", catalog),
+        new RegionPackLibrary(new HttpClient(), "/data/maps", catalog, BrowserServicesModule.Sha256Async),
         Location: location,
         Compass: new BrowserCompass(),
         Signal: new BrowserAttentionSignal(),

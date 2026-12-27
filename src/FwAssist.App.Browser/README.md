@@ -23,12 +23,14 @@ The Kartenpaket comes from the site itself (`packs/`), not from GitHub Releases:
 header. `scripts/web-spike/make_web_pack.py` rebuilds the published zip without the terrain model
 and the address index, which FwAssist never unpacks, from 114 MB to 22 MB.
 The road graph goes without what the app never reads (`small_roads.py`): München's shrinks from 123 MB
-to 96 MB unpacked.
+to 80 MB unpacked.
 
 Everything under `/data` is in the page's memory, and an iPhone ends a page that takes too much. An
 iPhone 8 did so while loading München's road graph. So a file gets its full size before it is filled
-(`RegionPackLibrary`), and no file is copied as a whole. In Chromium the most memory the page
-took while loading that graph fell from 1.26 GB to 0.73 GB; the iPhone 8 has not been tried again yet.
+(`RegionPackLibrary`), no file is copied as a whole, and the browser computes the SHA-256 of what was
+downloaded: .NET's own in a browser first collects all of it in memory. In Chromium the most memory
+the page took while loading that graph fell from 1.26 GB to 0.56 GB. At 0.73 GB, before the last of
+these, the iPhone 8 still ended the page; it has not been tried again since.
 
 ## Build and publish
 

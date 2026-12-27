@@ -2,6 +2,12 @@
 // links, screen reader announcements and the QR scanner's camera. Imported by .NET as
 // "fwassist-services" (BrowserServicesModule.cs). Nothing here makes a network request.
 
+// ---- Checksums of downloaded files, which main.js holds ----
+
+export function sha256OfFile(path) {
+  return globalThis.fwassistData.sha256OfFile(path);
+}
+
 // ---- Position: navigator.geolocation ----
 
 // A first position older than this is of no use; the same limit as on Android.

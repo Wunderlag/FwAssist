@@ -86,14 +86,21 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
     private readonly HttpClient _http;
     private readonly string _root;
     private readonly Uri _catalogUrl;
+    private readonly Func<string, CancellationToken, Task<byte[]>> _sha256;
 
-    public RegionPackLibrary(HttpClient http, string root, Uri? catalogUrl = null)
+    /// <param name="http">Loads the catalogue and the packs.</param>
+    /// <param name="root">The folder the packs are installed in.</param>
+    /// <param name="catalogUrl">Another catalogue than the published one.</param>
+    /// <param name="sha256">The SHA-256 of the file at a path. In a browser .NET keeps everything it
+    /// hashes in memory until the end, so the web app brings the browser's own.</param>
+    public RegionPackLibrary(HttpClient http, string root, Uri? catalogUrl = null, Func<string, CancellationToken, Task<byte[]>>? sha256 = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         _http = http;
         _root = Path.GetFullPath(root);
         _catalogUrl = catalogUrl ?? DefaultCatalogUrl;
+        _sha256 = sha256 ?? HashFileAsync;
     }
 
     public event EventHandler? InstalledChanged;
@@ -105,7 +112,6 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
             _catalogUrl,
             buffer,
             MaxCatalogBytes,
-            null,
             null,
             "Die Liste der Kartenpakete",
             cancellationToken);
@@ -169,22 +175,20 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
             DeleteDirectory(staging);
             DeleteDirectory(previous);
 
-            using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            await using (var file = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                await using (var file = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    // Stryker disable once Statement : see Extract; the content is the same without it.
-                    file.SetLength(pack.SizeBytes);
-                    await DownloadAsync(url, file, pack.SizeBytes, hash, progress, "Das Kartenpaket", cancellationToken);
-                }
-
-                if (!SameHash(hash.GetHashAndReset(), pack.Sha256))
-                {
-                    throw new RegionPackException("Das Kartenpaket ist beschädigt (Prüfsumme stimmt nicht). Erneut herunterladen.");
-                }
+                // Stryker disable once Statement : see Extract; the content is the same without it.
+                file.SetLength(pack.SizeBytes);
+                await DownloadAsync(url, file, pack.SizeBytes, progress, "Das Kartenpaket", cancellationToken);
             }
 
-            Unpack(zipPath, staging, pack);
+            if (!SameHash(await _sha256(zipPath, cancellationToken), pack.Sha256))
+            {
+                throw new RegionPackException("Das Kartenpaket ist beschädigt (Prüfsumme stimmt nicht). Erneut herunterladen.");
+            }
+
+            var declared = Unpack(zipPath, staging, pack);
+            await CheckUnpackedAsync(PackArchive, zipPath, staging, UnpackedFiles, declared, cancellationToken);
             CheckBoundary(Path.Join(staging, InstalledRegionPack.BoundaryFileName));
 
             new JsonFileStore<RegionPackInfo>(Path.Join(staging, InfoFileName)).Write(pack);
@@ -254,22 +258,20 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
         try
         {
             DeleteDirectory(staging);
-            using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            await using (var file = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                await using (var file = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    // Stryker disable once Statement : see Extract; the content is the same without it.
-                    file.SetLength(roads.SizeBytes);
-                    await DownloadAsync(url, file, roads.SizeBytes, hash, progress, RoadsArchive.What, cancellationToken);
-                }
-
-                if (!SameHash(hash.GetHashAndReset(), roads.Sha256))
-                {
-                    throw new RegionPackException("Das Straßennetz ist beschädigt (Prüfsumme stimmt nicht). Erneut herunterladen.");
-                }
+                // Stryker disable once Statement : see Extract; the content is the same without it.
+                file.SetLength(roads.SizeBytes);
+                await DownloadAsync(url, file, roads.SizeBytes, progress, RoadsArchive.What, cancellationToken);
             }
 
-            UnpackRoads(zipPath, staging, info);
+            if (!SameHash(await _sha256(zipPath, cancellationToken), roads.Sha256))
+            {
+                throw new RegionPackException("Das Straßennetz ist beschädigt (Prüfsumme stimmt nicht). Erneut herunterladen.");
+            }
+
+            var declared = UnpackRoads(zipPath, staging, info);
+            await CheckUnpackedAsync(RoadsArchive, zipPath, staging, [InstalledRegionPack.RoadsFileName], declared, cancellationToken);
 
             ReplaceRoads(staging, folder);
             progress?.Report(1);
@@ -394,7 +396,7 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
 
     // Reads the body into target, refusing it as soon as it outgrows maxBytes -- a missing or
     // lying Content-Length must not let it grow without bound. Every byte also goes into hash.
-    private async Task DownloadAsync(Uri url, Stream target, long maxBytes, IncrementalHash? hash, IProgress<double>? progress, string what, CancellationToken cancellationToken)
+    private async Task DownloadAsync(Uri url, Stream target, long maxBytes, IProgress<double>? progress, string what, CancellationToken cancellationToken)
     {
         try
         {
@@ -422,7 +424,6 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
                     throw new RegionPackException($"{what} ist größer als angekündigt. Download abgebrochen.");
                 }
 
-                hash?.AppendData(chunk, 0, n);
                 await target.WriteAsync(chunk.AsMemory(0, n), cancellationToken);
                 progress?.Report(Math.Min(DownloadShare, (double)read / total * DownloadShare));
             }
@@ -440,8 +441,8 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
 
     // Unpacks the files this app reads under fixed names. pack.json comes first, so that every other file is read
     // only up to the size it declares: an entry that outgrows it is cut off where it lies, not at
-    // the 2 GB cap, and is then checked against its declared SHA-256.
-    private static void Unpack(string zipPath, string staging, RegionPackInfo pack)
+    // the 2 GB cap. Returns what pack.json declares, for CheckUnpackedAsync.
+    private static Dictionary<string, (long Bytes, string Sha256)> Unpack(string zipPath, string staging, RegionPackInfo pack)
     {
         Directory.CreateDirectory(staging);
         long total = 0;
@@ -477,6 +478,8 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
             {
                 ExtractDeclared(PackArchive, zip, name, staging, declared, ref total);
             }
+
+            return declared;
         }
         catch (InvalidDataException e)
         {
@@ -486,7 +489,7 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
 
     // Unpacks roads.json and roads.gpkg, the graph only up to the size roads.json declares and
     // only when that roads.json names the installed edition of the pack.
-    private static void UnpackRoads(string zipPath, string staging, RegionPackInfo pack)
+    private static Dictionary<string, (long Bytes, string Sha256)> UnpackRoads(string zipPath, string staging, RegionPackInfo pack)
     {
         Directory.CreateDirectory(staging);
         long total = 0;
@@ -508,6 +511,7 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
                 }
             });
             ExtractDeclared(RoadsArchive, zip, InstalledRegionPack.RoadsFileName, staging, declared, ref total);
+            return declared;
         }
         catch (InvalidDataException e)
         {
@@ -576,22 +580,40 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
         }
     }
 
-    // Unpacks one data file and checks it against the size and SHA-256 its manifest declares.
+    // Checks the unpacked data files against the SHA-256 their manifest declares. The zip has done its
+    // part and goes first: in the web app it would take up memory beside them.
+    private async Task CheckUnpackedAsync(Archive archive, string zipPath, string staging, IReadOnlyList<string> names, Dictionary<string, (long Bytes, string Sha256)> declared, CancellationToken cancellationToken)
+    {
+        TryDelete(zipPath);
+        foreach (var name in names)
+        {
+            if (!SameHash(await _sha256(Path.Join(staging, name), cancellationToken), declared[name].Sha256))
+            {
+                throw archive.Damaged();
+            }
+        }
+    }
+
+    private static async Task<byte[]> HashFileAsync(string path, CancellationToken cancellationToken)
+    {
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return await SHA256.HashDataAsync(file, cancellationToken);
+    }
+
+    // Unpacks one data file, which must have the size its manifest declares.
     private static void ExtractDeclared(Archive archive, ZipArchive zip, string name, string staging, Dictionary<string, (long Bytes, string Sha256)> declared, ref long total)
     {
-        var (bytes, sha256) = declared[name];
-        var (written, hash) = Extract(archive, zip, name, Path.Join(staging, name), bytes, ref total);
-        if (written != bytes || !SameHash(hash, sha256))
+        var bytes = declared[name].Bytes;
+        if (Extract(archive, zip, name, Path.Join(staging, name), bytes, ref total) != bytes)
         {
             throw archive.Damaged();
         }
     }
 
     // Writes one entry, refusing it once it outgrows limit or the archive outgrows its cap.
-    private static (long Bytes, byte[] Sha256) Extract(Archive archive, ZipArchive zip, string name, string path, long limit, ref long total)
+    private static long Extract(Archive archive, ZipArchive zip, string name, string path, long limit, ref long total)
     {
         var entry = zip.GetEntry(name) ?? throw archive.Broken();
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var source = entry.Open();
         using var target = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
 
@@ -617,11 +639,10 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
                 throw archive.Damaged();
             }
 
-            hash.AppendData(chunk, 0, n);
             target.Write(chunk, 0, n);
         }
 
-        return (bytes, hash.GetHashAndReset());
+        return bytes;
     }
 
     // The archive's own description, pack.json or roads.json, must name what the catalogue offered

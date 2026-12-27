@@ -49,6 +49,30 @@ public sealed class RegionPackLibraryTests : IDisposable
         Assert.Equal(Pack(zip), listed.Info);
     }
 
+    // The web app has the browser hash the files: what it says decides, for the zip and for each file in it.
+    [Fact]
+    public async Task A_hash_brought_along_checks_the_zip_and_then_each_file_with_the_zip_gone()
+    {
+        var zip = PackZip();
+        _handler.Respond(_ => Ok(zip));
+        var hashed = new List<string>();
+        var zipThere = new List<bool>();
+        var library = new RegionPackLibrary(_http, Root, sha256: async (path, cancellationToken) =>
+        {
+            hashed.Add(Path.GetFileName(path));
+            zipThere.Add(File.Exists(Path.Join(Root, ".ffb.download")));
+            return SHA256.HashData(await File.ReadAllBytesAsync(path, cancellationToken));
+        });
+
+        await library.InstallAsync(Pack(zip));
+
+        Assert.Equal([".ffb.download", "boundary.geojson", "map.pmtiles", "water.geojson"], hashed.Order(StringComparer.Ordinal));
+        Assert.Equal([true, false, false, false], zipThere);
+
+        var refusing = new RegionPackLibrary(_http, Root, sha256: (_, _) => Task.FromResult(new byte[32]));
+        await Assert.ThrowsAsync<RegionPackException>(() => refusing.InstallAsync(Pack(zip)));
+    }
+
     // The files this app never unpacks are still part of the format: a pack.json that leaves one
     // out is not a pack built to it.
     [Theory]

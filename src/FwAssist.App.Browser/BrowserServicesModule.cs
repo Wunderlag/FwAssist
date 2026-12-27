@@ -19,6 +19,20 @@ internal static partial class BrowserServicesModule
         await InitLocationAsync();
     }
 
+    /// <summary>The SHA-256 of a file under /data, by the browser itself.</summary>
+    /// <remarks>
+    /// .NET's own SHA-256 in a browser collects all it is given in memory before it begins, and the
+    /// memory of WebAssembly never shrinks: over München's road graph it took 190 MB.
+    /// </remarks>
+    public static async Task<byte[]> Sha256Async(string path, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Convert.FromHexString(await Sha256HexAsync(path));
+    }
+
+    [JSImport("sha256OfFile", Name)]
+    private static partial Task<string> Sha256HexAsync(string path);
+
     [JSImport("initLocation", Name)]
     private static partial Task InitLocationAsync();
 }

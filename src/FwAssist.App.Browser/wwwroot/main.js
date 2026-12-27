@@ -469,6 +469,11 @@ globalThis.fwassistData = {
   store: STORE,
   // The name a file is stored under; it changes with every new version.
   storedAt: path => 'files/' + (saved.get(path)?.at ?? path),
+  // Straight from the file system's own array: reading the file first would copy it once more.
+  sha256OfFile(path) {
+    const { contents, usedBytes } = FS.lookupPath(path, { follow: true }).node;
+    return sha256(contents.subarray(0, usedBytes));
+  },
   settingsProblem(key, problem) {
     if (problem) {
       state.settings[key] = problem;
