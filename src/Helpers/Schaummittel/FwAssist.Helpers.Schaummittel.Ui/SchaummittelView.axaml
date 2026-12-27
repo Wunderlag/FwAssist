@@ -4,7 +4,8 @@
              xmlns:vm="clr-namespace:FwAssist.Helpers.Schaummittel;assembly=FwAssist.Helpers.Schaummittel"
              xmlns:views="clr-namespace:FwAssist.Ui.Views;assembly=FwAssist.Ui"
              x:Class="FwAssist.Helpers.Schaummittel.Ui.SchaummittelView"
-             x:DataType="vm:SchaummittelViewModel">
+             x:DataType="vm:SchaummittelViewModel"
+             Classes="wide">
   <UserControl.Styles>
     <!-- Three presets share what the field leaves of a phone's width: the width goes, the height
          stays at the glove-sized 48 dp. -->
@@ -43,8 +44,11 @@
       </ctl:TabGrid>
     </Border>
     <!-- The form is written before the button under it, so a screen reader meets it first (#129). -->
-    <Grid RowDefinitions="*,Auto">
-    <ScrollViewer x:Name="Form" Grid.Row="0">
+    <Grid Classes="rechner" RowDefinitions="*,Auto" ColumnDefinitions="*,*"
+          Container.Name="rechner" Container.Sizing="WidthAndHeight">
+    <ScrollViewer x:Name="Form" Classes="form">
+      <ctl:Rechnerseite Unten="{Binding #Unten.Bounds.Height}">
+      <ScrollViewer Classes="haelfte">
       <StackPanel Spacing="12">
         <!-- These two hold a short number, so their presets share the row. The label is wider than
              the field and the error can be too, so both keep the whole width. -->
@@ -98,6 +102,11 @@
           <ContentControl Classes="short" Content="{Binding Zuschlag}" />
         </StackPanel>
 
+      </StackPanel>
+      </ScrollViewer>
+      <Border Classes="ergebnis">
+      <ScrollViewer Classes="haelfte">
+      <StackPanel Spacing="12">
         <!-- Inset on the right so the overlay scroll bar, now that the explanation makes the page scroll,
              never sits on the right-aligned values. -->
         <StackPanel x:Name="ResultPanel" Spacing="4" Margin="0,0,8,0" IsVisible="{Binding HasResults}">
@@ -133,9 +142,13 @@
         <TextBlock Classes="secondary" TextWrapping="Wrap"
                    Text="Richtwerte. Die Verschäumungszahlen sind Beispiele. Herstellerangaben beachten." />
       </StackPanel>
+      </ScrollViewer>
+      </Border>
+      </ctl:Rechnerseite>
     </ScrollViewer>
     <!-- RÜCKGÄNGIG stands above ZURÜCKSETZEN, not in its place: a second tap must not take the reset back (#129). -->
-    <StackPanel Grid.Row="1" Margin="0,12,0,0" Spacing="8">
+    <StackPanel x:Name="Unten" Classes="unten" Spacing="8">
+      <views:Ziffernfeld />
       <Button x:Name="UndoButton" HorizontalAlignment="Stretch" Content="RÜCKGÄNGIG"
               Command="{Binding Undo.UndoCommand}" IsVisible="{Binding Undo.CanUndo}" />
       <Button x:Name="ResetButton" HorizontalAlignment="Stretch"

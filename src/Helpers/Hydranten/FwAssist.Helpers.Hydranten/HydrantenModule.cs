@@ -26,6 +26,8 @@ public sealed class HydrantenModule : IHelperModule
     // Up to 0.2.1 it was kept in the settings Android backs up: the next start takes it out of there.
     public IReadOnlyList<string> DeviceOnlyKeys => [AlteEinsatzstelleKey];
 
+    public bool NeedsWholeWidth => true;
+
     public ObservableObject CreateViewModel(HelperServices services)
     {
         ArgumentNullException.ThrowIfNull(services);

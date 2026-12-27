@@ -4,29 +4,92 @@
              xmlns:vm="clr-namespace:FwAssist.AppLogic.ViewModels;assembly=FwAssist.AppLogic"
              xmlns:conv="clr-namespace:FwAssist.Ui.Converters"
              x:Class="FwAssist.Ui.Views.HomeView"
-             x:DataType="vm:HomeViewModel">
+             x:DataType="vm:HomeViewModel"
+             Classes="wide">
   <!-- Sizes inside a DataTemplate come from a style, not a FontSize on the element: there a
        DynamicResource takes template priority, below the .display style's own size. -->
+  <!-- "wide": on a tablet the groups use the screen instead of the shell's column. From 660 dp on
+       a group's tiles stand two abreast, lower, so that all of them fit; from 840 dp on, an unfolded
+       phone, the groups stand beside each other, and from 1000 dp on there is room for the summaries. The later query wins. Do not join two conditions with "and":
+       Avalonia 12 then looks at the last one only. A TabGrid takes fewer columns where a word
+       would break. -->
   <UserControl.Styles>
-    <Style Selector="TextBlock.group-title">
-      <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
+    <Style Selector="ctl|TabGrid.groups">
+      <Setter Property="Columns" Value="1" />
+      <Setter Property="RowSpacing" Value="8" />
+      <Setter Property="ColumnSpacing" Value="16" />
+    </Style>
+    <Style Selector="ctl|TabGrid.tiles">
+      <Setter Property="Columns" Value="1" />
+      <Setter Property="RowSpacing" Value="12" />
+      <Setter Property="ColumnSpacing" Value="12" />
+    </Style>
+    <Style Selector="ctl|FitBeside.tile-inhalt">
+      <Setter Property="Spacing" Value="16" />
     </Style>
     <Style Selector="TextBlock.tile-title">
       <Setter Property="FontSize" Value="{DynamicResource FontSizeHeading}" />
     </Style>
+    <ContainerQuery Name="home" Query="min-width:660">
+      <Style Selector="ctl|TabGrid.tiles">
+        <Setter Property="Columns" Value="2" />
+      </Style>
+      <Style Selector="Button.tile">
+        <Setter Property="MinHeight" Value="68" />
+        <Setter Property="Padding" Value="16,8" />
+      </Style>
+    </ContainerQuery>
+    <ContainerQuery Name="home" Query="min-width:840">
+      <Style Selector="ctl|TabGrid.groups">
+        <Setter Property="Columns" Value="4" />
+      </Style>
+      <Style Selector="ctl|TabGrid.tiles">
+        <Setter Property="Columns" Value="1" />
+      </Style>
+      <Style Selector="Button.tile">
+        <Setter Property="Padding" Value="12,8" />
+      </Style>
+      <Style Selector="ctl|FitBeside.tile-inhalt">
+        <Setter Property="Spacing" Value="12" />
+      </Style>
+      <Style Selector="TextBlock.tile-title">
+        <Setter Property="FontSize" Value="{DynamicResource FontSizeLine}" />
+      </Style>
+      <Style Selector="TextBlock.tile-summary">
+        <Setter Property="IsVisible" Value="False" />
+      </Style>
+    </ContainerQuery>
+    <ContainerQuery Name="home" Query="min-width:1000">
+      <Style Selector="Button.tile">
+        <Setter Property="MinHeight" Value="88" />
+        <Setter Property="Padding" Value="16,8" />
+      </Style>
+      <Style Selector="ctl|FitBeside.tile-inhalt">
+        <Setter Property="Spacing" Value="16" />
+      </Style>
+      <Style Selector="TextBlock.tile-title">
+        <Setter Property="FontSize" Value="{DynamicResource FontSizeHeading}" />
+      </Style>
+      <Style Selector="TextBlock.tile-summary">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+    </ContainerQuery>
+    <Style Selector="TextBlock.group-title">
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
+    </Style>
   </UserControl.Styles>
   <!-- The tiles are written before the bar under them, so a screen reader meets them first (#129). -->
-  <Grid RowDefinitions="*,Auto">
+  <Grid RowDefinitions="*,Auto" Container.Name="home" Container.Sizing="Width" MaxWidth="1400">
     <ScrollViewer x:Name="Tiles" Grid.Row="0">
       <ItemsControl x:Name="Groups" ItemsSource="{Binding Groups}" Margin="16,8,16,16">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
-            <StackPanel Spacing="8" />
+            <ctl:TabGrid Classes="groups" />
           </ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:HelperGroupViewModel">
-            <StackPanel Spacing="8">
+            <StackPanel Spacing="8" VerticalAlignment="Top">
               <!-- The whole heading folds the group. The chevron, not a colour, says which way it
                    is; the toggle state tells a screen reader. -->
               <ToggleButton Classes="group-header" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
@@ -45,7 +108,7 @@
               <ItemsControl ItemsSource="{Binding Tiles}" IsVisible="{Binding IsExpanded}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
-                    <StackPanel Spacing="12" />
+                    <ctl:TabGrid Classes="tiles" />
                   </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
@@ -57,13 +120,13 @@
                       <ctl:SilentContent>
                         <!-- The icon goes above the text once a word of it no longer fits beside the
                              icon: "Buchstabieralphabet" broke inside the word at large text (#252). -->
-                        <ctl:FitBeside Spacing="16">
+                        <ctl:FitBeside Classes="tile-inhalt">
                           <PathIcon Width="32" Height="32" HorizontalAlignment="Left" VerticalAlignment="Center"
                                     Foreground="{DynamicResource SignalBrush}"
                                     Data="{Binding IconPathData, Converter={x:Static conv:PathDataConverter.Instance}}" />
                           <StackPanel VerticalAlignment="Center" Spacing="2">
                             <TextBlock Classes="display tile-title" Text="{Binding Title}" TextWrapping="Wrap" />
-                            <TextBlock Classes="secondary" Text="{Binding Summary}" TextWrapping="Wrap" />
+                            <TextBlock Classes="secondary tile-summary" Text="{Binding Summary}" TextWrapping="Wrap" />
                           </StackPanel>
                         </ctl:FitBeside>
                       </ctl:SilentContent>

@@ -109,8 +109,18 @@ first and checked on a tablet second (`make emulator-tablet`).
   `TabStripTests` lists every helper that has them (#100).
 - **Width.** A page is at most `ContentMaxWidth` wide (640 dp, `Theme/Tokens.axaml`) and sits in
   the middle of a tablet or a phone held sideways; `ShellView` sees to that, a view does not. A
-  page that needs the screen, as the Hydrantenkarte does, has the class `wide`.
-  `ContentColumnTests` walks every page (#129).
+  page that needs the screen has the class `wide` and lays itself out by the size of the window,
+  never by the device: the Übersicht puts its groups beside each other, the Hydrantenkarte its
+  list beside the map (`Kartenanordnung`). From 1100 dp on the shell puts the list of all helpers
+  beside a helper, unless its module says `NeedsWholeWidth`. `ContentColumnTests` walks every page
+  (#129), `TabletLayoutTests` the wide ones.
+- **A Rechner on a wide window** has the input on the right, over its buttons, and the result and
+  SO WIRD GERECHNET on the left. Its page is a `Grid.rechner` with a `ctl:Rechnerseite`; the styles
+  in `Theme/Styles.axaml` do the rest. There the `views:Ziffernfeld` types into its `NumberBox`es
+  and the system's keyboard stays away. A form with little height left shows the pad only while a
+  number is typed. `RechnerTabletTests` holds all of it: add a new Rechner to its list.
+- **Container queries** take one condition each, and the later one wins: Avalonia 12 applies only
+  the last of two joined by `and`. A selector inside one cannot name the container itself.
 - **Daylight.** Use the token colours, and never carry meaning by colour alone.
 - **Light and dark.** DARSTELLUNG in Einstellungen is SYSTEM, HELL or DUNKEL (`ThemeSection`), and
   SYSTEM follows the phone. Every colour is a key of `Theme/Palette.Dark.axaml` and

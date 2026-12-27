@@ -155,6 +155,51 @@
       <Setter Property="Fill" Value="{DynamicResource IncomingBrush}" />
       <Setter Property="Opacity" Value="0.2" />
     </Style>
+    <!-- Where the page puts the map, the list, the card and the buttons (Kartenanordnung). As it
+         stands here it is a phone's: the map above, and under it the list or the card in one cell. -->
+    <Style Selector="Grid#MapArea, Grid#Panel">
+      <Setter Property="Grid.ColumnSpan" Value="3" />
+    </Style>
+    <Style Selector="Grid#Panel">
+      <Setter Property="Grid.Row" Value="1" />
+    </Style>
+    <Style Selector="Grid#Panel > :is(Control)">
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+    </Style>
+    <Style Selector="Grid#PageRoot.seite > Grid#MapArea">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Grid.ColumnSpan" Value="1" />
+      <Setter Property="Grid.RowSpan" Value="2" />
+    </Style>
+    <Style Selector="Grid#PageRoot.seite > Grid#Panel">
+      <Setter Property="Grid.Row" Value="0" />
+      <Setter Property="Grid.RowSpan" Value="2" />
+      <Setter Property="Grid.ColumnSpan" Value="1" />
+      <Setter Property="Width" Value="408" />
+    </Style>
+    <Style Selector="Grid#PageRoot.rechts > Grid#Panel">
+      <Setter Property="Grid.Column" Value="2" />
+      <Setter Property="Width" Value="340" />
+    </Style>
+    <Style Selector="Grid#PageRoot.seite ScrollViewer#CardScroll">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Margin" Value="0,8,0,0" />
+    </Style>
+    <Style Selector="Grid#PageRoot.spalten Grid#Panel > :is(Control)">
+      <Setter Property="Grid.ColumnSpan" Value="1" />
+    </Style>
+    <Style Selector="Grid#PageRoot.spalten ScrollViewer#PanelScroll">
+      <Setter Property="Grid.RowSpan" Value="3" />
+      <Setter Property="Margin" Value="0,0,16,0" />
+    </Style>
+    <Style Selector="Grid#PageRoot.spalten ScrollViewer#CardScroll, Grid#PageRoot.spalten StackPanel#Actions">
+      <Setter Property="Grid.Column" Value="1" />
+    </Style>
+    <!-- The row whose card is open beside the list: a frame twice as thick, not only the colour. -->
+    <Style Selector="Button.gewaehlt /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource SignalBrush}" />
+      <Setter Property="BorderThickness" Value="3" />
+    </Style>
     <Style Selector="Viewbox.pfeil">
       <Setter Property="MaxWidth" Value="320" />
       <Setter Property="MaxHeight" Value="320" />
@@ -175,9 +220,11 @@
     </Style>
   </UserControl.Styles>
 
-  <!-- The map fills the page; what the user taps sits at the bottom, in thumb reach. -->
-  <Grid x:Name="PageRoot" RowDefinitions="*,Auto">
-    <Grid x:Name="MapArea" Grid.Row="0" ClipToBounds="True">
+  <!-- The map fills the page; what the user taps sits at the bottom, in thumb reach. On a tablet
+       or a phone held sideways it sits beside the map; the styles above place it. -->
+  <Grid x:Name="PageRoot" RowDefinitions="*,Auto" ColumnDefinitions="Auto,*,Auto"
+        Classes.seite="{Binding IsSeite}" Classes.rechts="{Binding IsRechts}" Classes.spalten="{Binding IsSpalten}">
+    <Grid x:Name="MapArea" ClipToBounds="True">
       <map:MapCanvasControl x:Name="Map"
                             AutomationProperties.Name="Hydrantenkarte"
                             TileSource="{Binding Map.TileSource}"
@@ -350,18 +397,91 @@
       </Border>
     </Grid>
 
-    <StackPanel Grid.Row="1" Margin="12" Spacing="8">
-      <!-- The card or the list gets what the page has left once the actions below and a share
+    <Grid x:Name="Panel" Margin="12" RowDefinitions="*,Auto,Auto" ColumnDefinitions="*,*">
+      <!-- The list or the card gets what the page has left once the actions below and a share
            for the map are taken, and scrolls past that. So the map and its buttons stay in reach
            on a small phone and at a large font (#129). The actions stay put. -->
-      <ScrollViewer x:Name="PanelScroll">
+      <ScrollViewer x:Name="PanelScroll" VerticalAlignment="Top">
         <ScrollViewer.MaxHeight>
-          <MultiBinding Converter="{x:Static local:HydrantenkarteView.PanelRoom}">
+          <MultiBinding Converter="{x:Static local:HydrantenkarteView.ListRoom}">
             <Binding Path="#PageRoot.Bounds.Height" />
             <Binding Path="#Actions.Bounds.Height" />
+            <Binding Path="Anordnung" />
           </MultiBinding>
         </ScrollViewer.MaxHeight>
-      <StackPanel Spacing="8">
+      <!-- The nearest hydrants: tapping one is the user's choice. -->
+      <StackPanel x:Name="NearestList" Spacing="6" IsVisible="{Binding HasNearest}">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="overline" Text="WELCHEN HYDRANTEN NEHMEN?" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="ghost" Content="SCHLIESSEN" Command="{Binding ListeSchliessenCommand}" />
+        </Grid>
+        <ItemsControl x:Name="NearestRows" ItemsSource="{Binding Nearest}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="6" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:HydrantRow">
+              <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                      Command="{Binding $parent[ItemsControl].((vm:HydrantenkarteViewModel)DataContext).WaehleCommand}"
+                      CommandParameter="{Binding}">
+                <Classes.gewaehlt>
+                  <MultiBinding Converter="{x:Static local:HydrantenkarteView.IsOpen}">
+                    <Binding Path="Point" />
+                    <Binding Path="$parent[ItemsControl].((vm:HydrantenkarteViewModel)DataContext).Selected" />
+                  </MultiBinding>
+                </Classes.gewaehlt>
+                <!-- The number its flag on the map carries too, in the flag's own white and ink and
+                     framed in its colour, so a row and its flag are matched at a glance (#213). -->
+                <Grid ColumnDefinitions="Auto,12,*">
+                  <Border Classes="nummer" VerticalAlignment="Center"
+                          Background="{x:Static map:WaterPointMarkers.Face}"
+                          BorderBrush="{Binding Point, Converter={x:Static local:HydrantenkarteView.SourceColour}}">
+                    <TextBlock Text="{Binding Nummer}" Foreground="{x:Static map:WaterPointMarkers.Ink}" />
+                  </Border>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Classes="secondary" Text="{Binding Text}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <!-- Why the list is Luftlinie, and the way to the road graph when it is missing. -->
+        <TextBlock x:Name="ListeWegHinweis" Classes="secondary" Text="{Binding WegHinweis}" TextWrapping="Wrap"
+                   IsVisible="{Binding WegHinweis, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <Button x:Name="Kartenpakete" HorizontalAlignment="Stretch" Content="KARTENPAKETE"
+                Command="{Binding KartenpaketeOeffnenCommand}" IsVisible="{Binding ZeigtKartenpakete}" />
+        <!-- With a card open beside the list, the card's own numbers stand in for the rule. -->
+        <StackPanel x:Name="ListeRechenweg" Spacing="6" Margin="0,8,0,0" IsVisible="{Binding !HasSelected}">
+          <TextBlock Classes="overline" Text="SO WIRD GERECHNET" />
+          <ItemsControl ItemsSource="{x:Static vm:HydrantenRechenweg.Regel}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Spacing="6" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Classes="secondary" TextWrapping="Wrap" Text="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
+      </ScrollViewer>
+      <ScrollViewer x:Name="CardScroll" VerticalAlignment="Top">
+        <ScrollViewer.MaxHeight>
+          <MultiBinding Converter="{x:Static local:HydrantenkarteView.CardRoom}">
+            <Binding Path="#PageRoot.Bounds.Height" />
+            <Binding Path="#Actions.Bounds.Height" />
+            <Binding Path="Anordnung" />
+            <Binding Path="HasNearest" />
+            <Binding Path="#NearestList.Bounds.Height" />
+          </MultiBinding>
+        </ScrollViewer.MaxHeight>
       <!-- The open hydrant's card: type and DN in the heading, the Schlauchweg as the largest
            text, the rest under it, and SO WIRD GERECHNET right below (#261). -->
       <Border x:Name="HydrantCard" Classes="map-banner" Margin="0" IsVisible="{Binding HasSelected}">
@@ -421,66 +541,9 @@
           </StackPanel>
         </StackPanel>
       </Border>
-
-      <!-- The nearest hydrants: tapping one is the user's choice. -->
-      <StackPanel x:Name="NearestList" Spacing="6" IsVisible="{Binding HasNearest}">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Classes="overline" Text="WELCHEN HYDRANTEN NEHMEN?" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Classes="ghost" Content="SCHLIESSEN" Command="{Binding ListeSchliessenCommand}" />
-        </Grid>
-        <ItemsControl x:Name="NearestRows" ItemsSource="{Binding Nearest}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <StackPanel Spacing="6" />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:HydrantRow">
-              <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                      Command="{Binding $parent[ItemsControl].((vm:HydrantenkarteViewModel)DataContext).WaehleCommand}"
-                      CommandParameter="{Binding}">
-                <!-- The number its flag on the map carries too, in the flag's own white and ink and
-                     framed in its colour, so a row and its flag are matched at a glance (#213). -->
-                <Grid ColumnDefinitions="Auto,12,*">
-                  <Border Classes="nummer" VerticalAlignment="Center"
-                          Background="{x:Static map:WaterPointMarkers.Face}"
-                          BorderBrush="{Binding Point, Converter={x:Static local:HydrantenkarteView.SourceColour}}">
-                    <TextBlock Text="{Binding Nummer}" Foreground="{x:Static map:WaterPointMarkers.Ink}" />
-                  </Border>
-                  <StackPanel Grid.Column="2">
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock Classes="secondary" Text="{Binding Text}" TextWrapping="Wrap" />
-                  </StackPanel>
-                </Grid>
-              </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <!-- Why the list is Luftlinie, and the way to the road graph when it is missing. -->
-        <TextBlock x:Name="ListeWegHinweis" Classes="secondary" Text="{Binding WegHinweis}" TextWrapping="Wrap"
-                   IsVisible="{Binding WegHinweis, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <Button x:Name="Kartenpakete" HorizontalAlignment="Stretch" Content="KARTENPAKETE"
-                Command="{Binding KartenpaketeOeffnenCommand}" IsVisible="{Binding ZeigtKartenpakete}" />
-        <StackPanel x:Name="ListeRechenweg" Spacing="6" Margin="0,8,0,0">
-          <TextBlock Classes="overline" Text="SO WIRD GERECHNET" />
-          <ItemsControl ItemsSource="{x:Static vm:HydrantenRechenweg.Regel}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <StackPanel Spacing="6" />
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="x:String">
-                <TextBlock Classes="secondary" TextWrapping="Wrap" Text="{Binding}" />
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-      </StackPanel>
-      </StackPanel>
       </ScrollViewer>
 
-      <StackPanel x:Name="Actions" Spacing="8">
+      <StackPanel x:Name="Actions" Grid.Row="2" Spacing="8" Margin="0,8,0,0">
       <!-- The person at the vehicle need not find it on the map; a tap on the map does it too. -->
       <Button x:Name="FahrzeugHier" Classes="signal" HorizontalAlignment="Stretch"
               AutomationProperties.Name="Standort übernehmen als Position des Fahrzeugs"
@@ -513,7 +576,8 @@
       <Button x:Name="PfeilStarten" Classes="signal" HorizontalAlignment="Stretch" Content="PFEIL ZUM HYDRANTEN"
               Command="{Binding PfeilStartenCommand}" IsVisible="{Binding ShowsPfeil}" />
       <StackPanel Spacing="8" IsVisible="{Binding ShowsActions}">
-        <Button x:Name="Nearest" Classes="signal" HorizontalAlignment="Stretch" Content="NÄCHSTE HYDRANTEN"
+        <!-- One red button at a time: beside an open card that is the Pfeil. -->
+        <Button x:Name="Nearest" Classes.signal="{Binding !HasSelected}" HorizontalAlignment="Stretch" Content="NÄCHSTE HYDRANTEN"
                 Command="{Binding NaechsteHydrantenCommand}" />
         <Grid ColumnDefinitions="*,12,*">
           <Button Grid.Column="0" HorizontalAlignment="Stretch" Content="FZG VERSCHIEBEN"
@@ -523,7 +587,7 @@
         </Grid>
       </StackPanel>
       </StackPanel>
-    </StackPanel>
+    </Grid>
 
     <!-- The Richtungspfeil covers the whole page while it guides: one large arrow from the phone to
          the hydrant, or along the way to it, the distance and the next turn under it, and BEENDEN
@@ -531,7 +595,7 @@
          compass, so it points the right way however the phone is held. At the hydrant AM HYDRANTEN
          stands over it in large letters, readable at arm's length, and the arrow shrinks but stays
          for the last metres. -->
-    <Panel Grid.RowSpan="2" IsVisible="{Binding HasPfeil}" Background="{DynamicResource SurfaceBrush}">
+    <Panel Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding HasPfeil}" Background="{DynamicResource SurfaceBrush}">
       <Grid x:Name="Richtungspfeil" DataContext="{Binding Pfeil}" x:DataType="vm:RichtungspfeilViewModel"
             RowDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto" Margin="16">
         <TextBlock Grid.Row="0" HorizontalAlignment="Center" FontSize="{DynamicResource FontSizeHeading}" Text="{Binding Target.Title, StringFormat='Zum {0}'}" />
