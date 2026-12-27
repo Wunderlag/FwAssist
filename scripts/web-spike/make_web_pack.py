@@ -6,9 +6,13 @@
 The published zip cannot be used as it is: GitHub Releases send no CORS header, and most of the
 zip is a terrain model FwAssist never reads, more than a phone's browser should hold in memory.
 This writes the same zip with the two files FwAssist skips (elevation.tif, addresses.sqlite)
-emptied, the road graph zip unchanged, and a packs.json that lists the packs at <base-url>.
-FwAssist checks the files it unpacks against pack.json, which is kept as published, so the map,
-the water points and the boundary are still verified byte for byte.
+emptied, the road graph zip without what FwAssist never reads (small_roads.py), and a packs.json
+that lists the packs at <base-url>. FwAssist checks the files it unpacks against pack.json and
+roads.json. Only what the latter says of the graph is changed, so the map, the water points and the
+boundary are still verified byte for byte as published.
+
+The published road graph zip lies beside the smaller one: a phone that loaded its pack from an
+earlier build of the site remembers that address and asks for it until it has loaded the list anew.
 """
 import hashlib
 import json
@@ -16,6 +20,8 @@ import pathlib
 import sys
 import urllib.request
 import zipfile
+
+import small_roads
 
 CATALOG = "https://raw.githubusercontent.com/CodeForFire/lagebuch-geodata/main/packs.json"
 EMPTIED = {"elevation.tif", "addresses.sqlite"}
@@ -43,6 +49,29 @@ def fetch(url, expected_sha256):
     return path
 
 
+# The Open Database License asks for a word about a change.
+ROADS_CHANGED = """
+## Änderung für die Webversion von FwAssist
+
+Weggelassen sind die Lage der Knoten, die Art der Straßen und die Nummern in
+OpenStreetMap. Die Datei steht weiter unter der ODbL 1.0.
+"""
+
+
+def make_roads(source, web_zip):
+    with zipfile.ZipFile(source) as original, zipfile.ZipFile(web_zip, "w", zipfile.ZIP_DEFLATED) as smaller:
+        graph = small_roads.small(original.read("roads.gpkg"))
+        manifest = json.loads(original.read("roads.json"))
+        manifest["files"]["roads.gpkg"] = {"bytes": len(graph), "sha256": hashlib.sha256(graph).hexdigest()}
+        changed = {
+            "roads.gpkg": graph,
+            "roads.json": json.dumps(manifest, ensure_ascii=False, indent=2).encode(),
+            "ATTRIBUTION.md": original.read("ATTRIBUTION.md") + ROADS_CHANGED.encode(),
+        }
+        for entry in original.infolist():
+            smaller.writestr(entry.filename, changed.get(entry.filename) or original.read(entry))
+
+
 def make(pack, out, base_url):
     slug = pack["slug"]
     source = fetch(pack["downloadUrl"], pack["sha256"])
@@ -62,13 +91,18 @@ def make(pack, out, base_url):
     sizes = [web_zip.stat().st_size]
 
     if roads := pack.get("roads"):
-        roads_zip = fetch(roads["downloadUrl"], roads["sha256"])
-        (out / roads_zip.name).write_bytes(roads_zip.read_bytes())
+        roads_zip = out / f"{slug}-roads-v{pack['version']}-web.zip"
+        published = fetch(roads["downloadUrl"], roads["sha256"])
+        (out / published.name).write_bytes(published.read_bytes())
+        sizes.append(published.stat().st_size)
+        make_roads(published, roads_zip)
         roads["downloadUrl"] = base_url + roads_zip.name
+        roads["sizeBytes"] = roads_zip.stat().st_size
+        roads["sha256"] = sha256(roads_zip)
         sizes.append(roads_zip.stat().st_size)
 
     print(f"{slug}: map {sizes[0] / 1e6:.1f} MB (published zip: {source.stat().st_size / 1e6:.1f} MB)"
-          + (f", roads {sizes[1] / 1e6:.1f} MB" if len(sizes) > 1 else ""))
+          + (f", roads {sizes[2] / 1e6:.1f} MB (published zip: {sizes[1] / 1e6:.1f} MB)" if len(sizes) > 1 else ""))
     return sizes
 
 

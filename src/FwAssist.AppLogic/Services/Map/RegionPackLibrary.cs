@@ -173,6 +173,8 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
             {
                 await using (var file = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
+                    // Stryker disable once Statement : see Extract; the content is the same without it.
+                    file.SetLength(pack.SizeBytes);
                     await DownloadAsync(url, file, pack.SizeBytes, hash, progress, "Das Kartenpaket", cancellationToken);
                 }
 
@@ -256,6 +258,8 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
             {
                 await using (var file = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
+                    // Stryker disable once Statement : see Extract; the content is the same without it.
+                    file.SetLength(roads.SizeBytes);
                     await DownloadAsync(url, file, roads.SizeBytes, hash, progress, RoadsArchive.What, cancellationToken);
                 }
 
@@ -590,6 +594,12 @@ public sealed class RegionPackLibrary : IRegionPackLibrary
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var source = entry.Open();
         using var target = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+
+        // Its full size before it is filled. In the web app files are in memory, and one that grows is
+        // copied over and over, which an older iPhone does not survive with a large road graph. A file
+        // that turns out shorter does not match its size and SHA-256.
+        // Stryker disable once all : the content is the same without it, in more memory.
+        target.SetLength(Math.Min(entry.Length, Math.Min(limit, archive.MaxUnpackedBytes)));
         var chunk = new byte[81920];
         long bytes = 0;
         int n;

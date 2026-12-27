@@ -47,7 +47,7 @@ async function openEveryHelper(t, page, { skip = [] } = {}) {
   return problems;
 }
 
-/** The files main.js lists as stored, path to { size, sha }; {} when there is no list. */
+/** The files main.js lists as stored, path to { size, parts }; {} when there is no list. */
 const storedFiles = page => page.evaluate(async () => {
   // main.js keeps two lists and writes them in turn; the one with the higher number is current.
   let best = null;

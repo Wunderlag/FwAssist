@@ -95,11 +95,17 @@ async function shellStatus() {
 //
 // Two lists of the stored files are kept and written in turn, each with a number that counts up.
 // A write cut off half-way damages one of them at most, and the other still names every file.
-// Each file is listed with its size and, where it is read back into memory, its SHA-256.
+// Each file is listed with its size and the SHA-256 of each of its parts.
+//
+// A road graph is over 100 MB, and an older iPhone ends a page that holds it twice. So a file is
+// copied part by part, both ways, and never as a whole.
 //
 // A Wehr's documents are "cold": up to a gigabyte that must not fill the page's memory. Once a
 // document is stored, its copy under /data is cut to an empty file of the same name, which is all
 // the app needs to know that it has it; the viewer reads the stored copy (services.js).
+
+// The lists on the devices are made with it: with another size every stored file would count as damaged.
+const PART = 4 * 1024 * 1024;
 
 const LISTS = ['manifest-a.json', 'manifest-b.json'];
 const isCold = path => path.startsWith('documents/') && !path.endsWith('.json');
@@ -125,7 +131,7 @@ function store(message, transfer = []) {
 }
 
 let FS;
-// path under /data -> { size, sha, stamp, cold, at }, `at` being the name it is stored under: the
+// path under /data -> { size, parts, sha, stamp, cold, at }, `at` being the name it is stored under: the
 // path with the number of the list that brought it in. An entry with `unreadable` is on the device
 // but could not be read at this start, so /data does not have it.
 let saved = new Map();
@@ -136,6 +142,11 @@ const numberOf = at => Number(/~(\d+)$/.exec(at)?.[1] ?? 0);
 
 const hex = buffer => [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, '0')).join('');
 const sha256 = async buffer => hex(await crypto.subtle.digest('SHA-256', buffer));
+
+/** Calls `copy(from, length, index)` for each part of a file; an empty file has one, of no length. */
+async function eachPart(size, copy) {
+  for (let from = 0, i = 0; i === 0 || from < size; from += PART, i++) await copy(from, Math.min(PART, size - from), i);
+}
 
 function makeFolders(path) {
   let at = '';
@@ -191,6 +202,8 @@ async function readList(root) {
 // What is stored is proven to be no use: gone, or not what the list says. Only this removes a file;
 // any other failure, such as a phone out of memory, says nothing about the file itself.
 class Damaged extends Error {}
+// The app has changed a file while it was being copied to the device.
+class Overtaken extends Error {}
 
 async function readStored(root, at, entry) {
   let file;
@@ -203,6 +216,49 @@ async function readStored(root, at, entry) {
 
   if (entry && file.size !== entry.size) throw new Damaged(`${file.size} statt ${entry.size} Bytes`);
   return file;
+}
+
+// Copies a stored file into /data and returns the SHA-256 of its parts, each checked against `listed`.
+async function copyIn(file, target, listed) {
+  const parts = [];
+  const stream = FS.open(target, 'w');
+  try {
+    // At its full size from the start: a file in memory that grows is copied over and over.
+    FS.ftruncate(stream.fd, file.size);
+    await eachPart(file.size, async (from, length, i) => {
+      const buffer = await file.slice(from, from + length).arrayBuffer();
+      const sha = await sha256(buffer);
+      if (listed && sha !== listed[i]) throw new Damaged('Prüfsumme stimmt nicht');
+      parts.push(sha);
+      FS.write(stream, new Uint8Array(buffer), 0, length, from);
+    });
+  } finally {
+    FS.close(stream);
+  }
+
+  return parts;
+}
+
+// Copies a file of /data to the device and returns the SHA-256 of its parts; null when the app has
+// cut it short meanwhile.
+async function copyOut(source, path, size) {
+  const parts = [];
+  const stream = FS.open(source, 'r');
+  try {
+    await eachPart(size, async (from, length) => {
+      const bytes = new Uint8Array(length);
+      if (FS.read(stream, bytes, 0, length, from) !== length) throw new Overtaken();
+      const { sha } = await store({ op: 'write', path, buffer: bytes.buffer, from, last: from + length === size }, [bytes.buffer]);
+      parts.push(sha);
+    });
+  } catch (e) {
+    if (e instanceof Overtaken) return null;
+    throw e;
+  } finally {
+    FS.close(stream);
+  }
+
+  return parts;
 }
 
 async function restore() {
@@ -255,26 +311,27 @@ async function restore() {
   // New files are named after the next number, which must not be the name of one that is kept.
   listNumber = onDevice.reduce((highest, at) => Math.max(highest, numberOf(at)), listNumber);
 
+  let relisted = false;
   for (const [path, entry] of Object.entries(listed ?? {})) {
     const at = entry.at ?? path;
     const target = `${DATA}/${path}`;
     const cold = isCold(path);
-    let sha = entry.sha ?? null;
+    // Builds before the parts listed one SHA-256 of the whole file, and it is held to that once more.
+    const sha = entry.parts ? undefined : entry.sha ?? undefined;
+    let parts = entry.parts ?? null;
     try {
       const file = await readStored(root, at, entry.size === undefined ? null : entry);
       makeFolders(target);
       if (cold) {
         FS.writeFile(target, new Uint8Array(0));
       } else {
-        const buffer = await file.arrayBuffer();
-        const found = await sha256(buffer);
-        if (sha && sha !== found) throw new Damaged('Prüfsumme stimmt nicht');
-        sha = found;
-        FS.writeFile(target, new Uint8Array(buffer));
+        if (sha && sha !== await sha256(await file.arrayBuffer())) throw new Damaged('Prüfsumme stimmt nicht');
+        parts = await copyIn(file, target, parts);
+        relisted ||= !entry.parts;
         state.restoredBytes += file.size;
       }
 
-      saved.set(path, { size: file.size, sha, stamp: +FS.stat(target).mtime, cold, at });
+      saved.set(path, { size: file.size, parts, stamp: +FS.stat(target).mtime, cold, at });
       state.restoredFiles++;
       state.keptBytes += file.size;
     } catch (e) {
@@ -282,7 +339,7 @@ async function restore() {
       if (e instanceof Damaged) {
         state.dropped.push(`${path} (${e.message})`);
       } else {
-        saved.set(path, { size: entry.size ?? 0, sha, stamp: null, cold, at, unreadable: true });
+        saved.set(path, { size: entry.size ?? 0, parts, sha, stamp: null, cold, at, unreadable: true });
         state.unreadable.push(path);
         note(`${path} lesen`, e);
       }
@@ -299,8 +356,8 @@ async function restore() {
   }
 
   // Both lists are written anew wherever one was missing or unreadable, so the next damage
-  // meets two good ones again.
-  if (state.dropped.length > 0 || state.adopted || state.migrated || state.listsDamaged > 0) {
+  // meets two good ones again, and wherever a file had no parts listed yet.
+  if (state.dropped.length > 0 || state.adopted || state.migrated || relisted || state.listsDamaged > 0) {
     await writeLists(saved).catch(e => note('Sichern auf dem Gerät', e));
     if (state.migrated) await store({ op: 'remove', path: 'manifest.json' }).catch(() => {});
   }
@@ -322,10 +379,10 @@ function walk(folder, prefix, out) {
 
 async function writeList(files) {
   listNumber++;
-  const entry = f => ({ size: f.size, sha: f.sha, at: f.at });
+  const entry = f => ({ size: f.size, parts: f.parts, sha: f.sha, at: f.at });
   const list = { number: listNumber, files: Object.fromEntries([...files].map(([path, f]) => [path, entry(f)])) };
   const buffer = new TextEncoder().encode(JSON.stringify(list)).buffer;
-  await store({ op: 'write', path: LISTS[listNumber % LISTS.length], buffer }, [buffer]);
+  await store({ op: 'write', path: LISTS[listNumber % LISTS.length], buffer, from: 0, last: true }, [buffer]);
 }
 
 // The first write is the switch from the old files to the new ones; the second brings the other
@@ -365,13 +422,12 @@ async function save() {
     const suffix = '~' + (listNumber + 1);
     let bytes = 0;
     for (const [path, f] of changed) {
-      const data = FS.readFile(`${DATA}/${path}`);
-      const buffer = data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
-      bytes += data.byteLength;
       const at = path + suffix;
       written.push(at);
-      const { sha } = await store({ op: 'write', path: 'files/' + at, buffer }, [buffer]);
-      next.set(path, { size: f.size, sha, stamp: f.stamp, cold: isCold(path), at });
+      const parts = await copyOut(`${DATA}/${path}`, 'files/' + at, f.size);
+      if (parts === null) return;
+      bytes += f.size;
+      next.set(path, { size: f.size, parts, stamp: f.stamp, cold: isCold(path), at });
     }
 
     for (const path of removed) next.delete(path);

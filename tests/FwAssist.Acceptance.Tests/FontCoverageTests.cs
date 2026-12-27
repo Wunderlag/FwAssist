@@ -38,12 +38,9 @@ public sealed partial class FontCoverageTests
                 // What a line holds in quotes or between two tags is what can reach the screen.
                 foreach (var text in Shown().Matches(line).Select(m => m.Value))
                 {
-                    foreach (var rune in text.EnumerateRunes().Where(r => r.Value > 0x7E && !IsInvisible(r)))
+                    foreach (var rune in text.EnumerateRunes().Where(r => r.Value > 0x7E && !IsInvisible(r) && fallback.GetGlyph(r.Value) == 0))
                     {
-                        if (fallback.GetGlyph(rune.Value) == 0)
-                        {
-                            missing.TryAdd($"U+{rune.Value:X4} {rune}", Path.GetFileName(file));
-                        }
+                        missing.TryAdd($"U+{rune.Value:X4} {rune}", Path.GetFileName(file));
                     }
                 }
             }

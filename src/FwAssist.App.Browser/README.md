@@ -16,12 +16,19 @@ analyzers off and no lock file, and carries no tests.
 | `Browser*.cs`, `wwwroot/services.js` | Position, compass, signal, screen wake lock, dialler, links, screen reader and QR scanner over browser APIs. |
 | `LocalStorageSettings.cs` | `IHelperSettings` over `localStorage`, all values under one key so a write of several is all or nothing. |
 | `wwwroot/sw.js` | Fetches every file of the build at install and answers the app from that cache alone. A new build takes over only once it is stored whole. |
-| `wwwroot/main.js` | Copies the site's private storage (OPFS) into .NET's in-memory `/data` before the app starts and copies changes back while it runs; shows the TEST panel with what the browser granted. |
+| `wwwroot/main.js` | Copies the site's private storage (OPFS) into .NET's in-memory `/data` before the app starts and copies changes back while it runs, both in parts of 4 MB; shows STATUS with what the browser granted. |
 | `wwwroot/opfs-worker.js` | The writes to OPFS, through sync access handles, which every Safari with OPFS has. |
 
 The Kartenpaket comes from the site itself (`packs/`), not from GitHub Releases: those send no CORS
 header. `scripts/web-spike/make_web_pack.py` rebuilds the published zip without the terrain model
 and the address index, which FwAssist never unpacks, from 114 MB to 22 MB.
+The road graph goes without what the app never reads (`small_roads.py`): München's shrinks from 123 MB
+to 96 MB unpacked.
+
+Everything under `/data` is in the page's memory, and an iPhone ends a page that takes too much. An
+iPhone 8 did so while loading München's road graph. So a file gets its full size before it is filled
+(`RegionPackLibrary`), and no file is copied as a whole. In Chromium the most memory the page
+took while loading that graph fell from 1.26 GB to 0.73 GB; the iPhone 8 has not been tried again yet.
 
 ## Build and publish
 

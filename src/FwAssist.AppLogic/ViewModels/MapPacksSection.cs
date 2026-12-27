@@ -406,12 +406,12 @@ public sealed partial class MapPackRow : ObservableObject
     public bool HasRoads => Installed?.HasRoads == true;
 
     /// <summary>
-    /// The road graph this row can load: the one the installed edition was announced with, or the
-    /// catalogue's for that very edition. Null for a pack not installed, and while an update waits:
+    /// The road graph this row can load: the catalogue's for the installed edition, whose address is
+    /// the newer one, or without a catalogue the one that edition was announced with. Null for a pack not installed, and while an update waits:
     /// the update replaces the edition, and its graph with it.
     /// </summary>
     public RegionPackRoads? RoadsOffered =>
-        IsCurrent ? Installed?.Info.Roads ?? Offered?.Roads : null;
+        IsCurrent ? Offered?.Roads ?? Installed?.Info.Roads : null;
 
     /// <summary>The label of the road graph's download button, or null when there is nothing to load.</summary>
     public string? RoadsActionLabel => !HasRoads && RoadsOffered is not null ? "STRASSENNETZ LADEN" : null;

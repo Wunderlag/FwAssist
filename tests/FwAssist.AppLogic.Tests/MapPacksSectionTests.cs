@@ -556,6 +556,21 @@ public class MapPacksSectionTests
         Assert.Equal("STRASSENNETZ LADEN", Row(section, "ffb").RoadsActionLabel);
     }
 
+    // The same edition can be offered at a new address, and the one noted at the install is then gone.
+    [Fact]
+    public async Task The_road_graph_of_an_installed_pack_is_loaded_from_where_the_catalogue_says()
+    {
+        var moved = FfbWithRoads.Roads! with { DownloadUrl = "https://example.org/moved.zip" };
+        var library = new FakeRegionPackLibrary { Catalogue = [FfbWithRoads with { Roads = moved }] };
+        library.Preinstall(FfbWithRoads);
+        var section = new MapPacksSection(library);
+        Assert.Equal(FfbWithRoads.Roads, Row(section, "ffb").RoadsOffered);
+
+        await section.LoadCatalogCommand.ExecuteAsync(null);
+
+        Assert.Equal(moved, Row(section, "ffb").RoadsOffered);
+    }
+
     [Fact]
     public async Task A_pack_whose_catalogue_announces_no_road_graph_says_nothing_about_one()
     {
