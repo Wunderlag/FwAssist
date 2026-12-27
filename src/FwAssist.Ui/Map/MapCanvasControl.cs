@@ -470,10 +470,10 @@ public sealed class MapCanvasControl : Control
                 TurnBy(RotationStep);
                 break;
             case Key.Add or Key.OemPlus:
-                ZoomAt(middle, Math.Floor(Zoom) + 1);
+                ZoomAt(middle, Math.Floor(Zoom) + 1, deadBand: 0);
                 break;
             case Key.Subtract or Key.OemMinus:
-                ZoomAt(middle, Math.Ceiling(Zoom) - 1);
+                ZoomAt(middle, Math.Ceiling(Zoom) - 1, deadBand: 0);
                 break;
             case Key.Left:
                 PanBy(-PanStep, 0);
@@ -692,12 +692,13 @@ public sealed class MapCanvasControl : Control
         pointer.Capture(null);
     }
 
-    // Zooms while keeping the spot under the pointer where it is on screen.
-    private void ZoomAt(Point screen, double zoom)
+    // Zooms while keeping the spot under the pointer where it is on screen. A change within the dead
+    // band is a finger's tremble and dropped; a key asks for a level and gets it from however close.
+    private void ZoomAt(Point screen, double zoom, double deadBand = 0.001)
     {
         // Held to the limits here, so the spot under the fingers stays put at the closest and furthest zoom too.
         zoom = Math.Clamp(zoom, MapViewport.MinZoom, MapViewport.MaxZoom);
-        if (Center is not { } center || Math.Abs(zoom - Zoom) < 0.001)
+        if (Center is not { } center || Math.Abs(zoom - Zoom) <= deadBand)
         {
             return;
         }

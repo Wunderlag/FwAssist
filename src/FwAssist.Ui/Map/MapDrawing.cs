@@ -153,8 +153,10 @@ public static class MapDrawing
         var middleX = size.Width / 2;
         var middleY = size.Height / 2;
 
-        // Turned, the screen shows a tilted square of the north-up map: draw every tile it touches.
-        var shown = turn.TryInvert(out var back) ? new Rect(size).TransformToAABB(back) : new Rect(size);
+        // Turned, the screen shows a tilted square of the north-up map: go through the tiles of the
+        // upright box around it, and skip those in its corners, which the screen does not touch.
+        var screen = new Rect(size);
+        var shown = turn.TryInvert(out var back) ? screen.TransformToAABB(back) : screen;
         var (firstX, firstY) = WebMercator.ToTileIndex(centerX + ((shown.Left - middleX) / scale), centerY + ((shown.Top - middleY) / scale));
         var (lastX, lastY) = WebMercator.ToTileIndex(centerX + ((shown.Right - middleX) / scale), centerY + ((shown.Bottom - middleY) / scale));
         var tilesPerSide = 1 << level;
@@ -171,6 +173,10 @@ public static class MapDrawing
                         middleY + (((ty * (double)WebMercator.TileSizePixels) - centerY) * scale),
                         side,
                         side);
+                    if (!screen.Intersects(target.TransformToAABB(turn)))
+                    {
+                        continue;
+                    }
 
                     // Past the pack's deepest zoom the cache draws the ancestor's part of the tile at
                     // this zoom, so a missing tile here is one the pack does not have.

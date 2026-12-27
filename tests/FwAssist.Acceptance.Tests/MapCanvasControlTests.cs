@@ -301,6 +301,52 @@ public class MapCanvasControlTests
         Assert.True(viewport.Center.Longitude > before.Longitude);
     }
 
+    // A pinch can stop a hair short of a level; the key still goes there instead of doing nothing.
+    [AvaloniaTheory]
+    [InlineData(13.9995, PhysicalKey.NumPadAdd)]
+    [InlineData(14.0005, PhysicalKey.NumPadSubtract)]
+    public void A_zoom_key_reaches_the_next_whole_level_from_right_beside_it(double zoom, PhysicalKey key)
+    {
+        var (window, control, viewport) = Show(new SolidTiles());
+        viewport.ChangeViewCommand.Execute(new MapViewChange(viewport.Center, zoom));
+        control.Focus();
+
+        window.KeyPressQwerty(key, RawInputModifiers.None);
+
+        Assert.Equal(14, viewport.Zoom, precision: 6);
+    }
+
+    // The map's upright box is larger than a turned screen; the tiles in its corners would push
+    // the visible ones out of the cache.
+    [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(45)]
+    [InlineData(100)]
+    public void A_map_between_two_levels_asks_for_exactly_the_tiles_on_screen(double rotation)
+    {
+        const double zoom = 15.55;
+        const int level = 16;
+        var tiles = new RecordingTiles();
+        var (window, control, viewport) = Show(tiles);
+        tiles.Asked.Clear();
+
+        viewport.ChangeViewCommand.Execute(new MapViewChange(Fuerstenfeldbruck, zoom, rotation));
+        using var frame = window.CaptureRenderedFrame()!;
+
+        var onScreen = new HashSet<(int X, int Y)>();
+        for (var x = 0.0; x <= control.Bounds.Width; x++)
+        {
+            for (var y = 0.0; y <= control.Bounds.Height; y++)
+            {
+                var at = MapDrawing.ToGeo(viewport.Center, zoom, control.Bounds.Size, new Point(x, y), rotation);
+                var (worldX, worldY) = WebMercator.ToWorldPixel(at, level);
+                onScreen.Add(WebMercator.ToTileIndex(worldX, worldY));
+            }
+        }
+
+        Assert.Equal(onScreen.Order(), tiles.Asked.Where(t => t.Zoom == level).Select(t => (t.X, t.Y)).Distinct().Order());
+    }
+
     [AvaloniaTheory]
     [InlineData(1.0, 0)]
     [InlineData(2.0, 1)]
@@ -666,7 +712,7 @@ public class MapCanvasControlTests
 
         // One level closer the two ends lie twice as far apart: that no longer fits, or is close enough.
         var closer = (to - from) * 2;
-        Assert.True(viewport.Zoom == 19 || Math.Abs(closer.X) + 48 > shown.Width || Math.Abs(closer.Y) + 64 + 50 > shown.Height, $"Zoom {viewport.Zoom} leaves room.");
+        Assert.True(Math.Abs(viewport.Zoom - 19) < 0.001 || Math.Abs(closer.X) + 48 > shown.Width || Math.Abs(closer.Y) + 64 + 50 > shown.Height, $"Zoom {viewport.Zoom} leaves room.");
     }
 
     // The sources' button is as high as a finger, higher than the licence line beside it.
@@ -1105,5 +1151,21 @@ public class MapCanvasControlTests
         public (int Zoom, int MinX, int MaxX, int MinY, int MaxY)? GetTileBounds() => null;
 
         public int? GetMaxZoom() => maxZoom;
+    }
+
+    /// <summary>No tile anywhere, and a note of each one the map asked for.</summary>
+    private sealed class RecordingTiles : IMapTileSource
+    {
+        public List<(int Zoom, int X, int Y)> Asked { get; } = [];
+
+        public byte[]? GetTile(int zoom, int x, int y)
+        {
+            Asked.Add((zoom, x, y));
+            return null;
+        }
+
+        public (int Zoom, int MinX, int MaxX, int MinY, int MaxY)? GetTileBounds() => null;
+
+        public int? GetMaxZoom() => 19;
     }
 }
