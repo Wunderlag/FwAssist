@@ -16,6 +16,12 @@
 <script type="module" src="main.js"></script>
 <style>
 html, body, #out { margin: 0; height: 100%; overflow: hidden; }
+/* The app is one picture to the browser: a long press on it marked the whole page. The app marks
+   its own texts; only what is text to the browser too can be marked by it. The input element needs
+   it said: Safari hands user-select down to it, and it could not be typed in. */
+body { -webkit-user-select: none; user-select: none; }
+#out { -webkit-touch-callout: none; }
+input, #diag .scroll { -webkit-user-select: text; user-select: text; }
 body { font: 16px/1.4 -apple-system, system-ui, sans-serif; background: #f4f5f7; color: #1b1d21; -webkit-text-size-adjust: 100%; }
 #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; background: #f4f5f7; z-index: 10; }
 #boot h1 { margin: 0; font-size: 28px; }
@@ -33,7 +39,7 @@ body { font: 16px/1.4 -apple-system, system-ui, sans-serif; background: #f4f5f7;
 #status-list li { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #d5d8dd; }
 #status-list .mark { flex: 0 0 24px; font-weight: 700; font-size: 20px; text-align: center; }
 #diag summary { min-height: 48px; display: flex; align-items: center; font-weight: 600; }
-#diag pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.5 ui-monospace, monospace; -webkit-user-select: text; user-select: text; }
+#diag pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.5 ui-monospace, monospace; }
 #diag .row { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; }
 #diag button { flex: 1 1 40%; min-height: 48px; border: 1px solid #8a8f98; border-radius: 8px; background: #fff; color: #1b1d21; font: 600 14px/1 -apple-system, system-ui, sans-serif; }
 #diag button.danger { color: #a50e24; border-color: #a50e24; }
