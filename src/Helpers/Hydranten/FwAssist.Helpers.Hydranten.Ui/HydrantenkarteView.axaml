@@ -158,7 +158,7 @@
     <!-- Where the page puts the map, the list, the card and the buttons (Kartenanordnung). As it
          stands here it is a phone's: the map above, and under it the list or the card in one cell. -->
     <Style Selector="Grid#MapArea, Grid#Panel">
-      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="Grid.ColumnSpan" Value="3" />
     </Style>
     <Style Selector="Grid#Panel">
       <Setter Property="Grid.Row" Value="1" />
@@ -176,6 +176,10 @@
       <Setter Property="Grid.RowSpan" Value="2" />
       <Setter Property="Grid.ColumnSpan" Value="1" />
       <Setter Property="Width" Value="408" />
+    </Style>
+    <Style Selector="Grid#PageRoot.rechts > Grid#Panel">
+      <Setter Property="Grid.Column" Value="2" />
+      <Setter Property="Width" Value="340" />
     </Style>
     <Style Selector="Grid#PageRoot.seite ScrollViewer#CardScroll">
       <Setter Property="Grid.Row" Value="1" />
@@ -218,8 +222,8 @@
 
   <!-- The map fills the page; what the user taps sits at the bottom, in thumb reach. On a tablet
        or a phone held sideways it sits beside the map; the styles above place it. -->
-  <Grid x:Name="PageRoot" RowDefinitions="*,Auto" ColumnDefinitions="Auto,*"
-        Classes.seite="{Binding IsSeite}" Classes.spalten="{Binding IsSpalten}">
+  <Grid x:Name="PageRoot" RowDefinitions="*,Auto" ColumnDefinitions="Auto,*,Auto"
+        Classes.seite="{Binding IsSeite}" Classes.rechts="{Binding IsRechts}" Classes.spalten="{Binding IsSpalten}">
     <Grid x:Name="MapArea" ClipToBounds="True">
       <map:MapCanvasControl x:Name="Map"
                             AutomationProperties.Name="Hydrantenkarte"
@@ -591,7 +595,7 @@
          compass, so it points the right way however the phone is held. At the hydrant AM HYDRANTEN
          stands over it in large letters, readable at arm's length, and the arrow shrinks but stays
          for the last metres. -->
-    <Panel Grid.RowSpan="2" Grid.ColumnSpan="2" IsVisible="{Binding HasPfeil}" Background="{DynamicResource SurfaceBrush}">
+    <Panel Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding HasPfeil}" Background="{DynamicResource SurfaceBrush}">
       <Grid x:Name="Richtungspfeil" DataContext="{Binding Pfeil}" x:DataType="vm:RichtungspfeilViewModel"
             RowDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto" Margin="16">
         <TextBlock Grid.Row="0" HorizontalAlignment="Center" FontSize="{DynamicResource FontSizeHeading}" Text="{Binding Target.Title, StringFormat='Zum {0}'}" />

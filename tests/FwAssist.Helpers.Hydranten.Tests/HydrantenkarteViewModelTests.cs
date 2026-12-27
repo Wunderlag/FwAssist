@@ -1663,9 +1663,12 @@ public class HydrantenkarteViewModelTests
     [InlineData(1194, 774, Kartenanordnung.SeiteMitKarte)]
     [InlineData(834, 1134, Kartenanordnung.Spalten)]
     [InlineData(800, 500, Kartenanordnung.Gestapelt)]
-    [InlineData(900, 600, Kartenanordnung.SeiteMitKarte)]
-    [InlineData(900, 599, Kartenanordnung.Seite)]
-    [InlineData(899, 800, Kartenanordnung.Spalten)]
+    [InlineData(1024, 1306, Kartenanordnung.Spalten)]
+    [InlineData(867, 609, Kartenanordnung.Seite)]
+    [InlineData(840, 660, Kartenanordnung.SeiteMitKarte)]
+    [InlineData(840, 659, Kartenanordnung.Seite)]
+    [InlineData(839, 800, Kartenanordnung.Spalten)]
+    [InlineData(840, 840, Kartenanordnung.Spalten)]
     [InlineData(700, 800, Kartenanordnung.Spalten)]
     [InlineData(700, 799, Kartenanordnung.Gestapelt)]
     [InlineData(699, 800, Kartenanordnung.Gestapelt)]
@@ -1746,17 +1749,18 @@ public class HydrantenkarteViewModelTests
     }
 
     [Theory]
-    [InlineData(915, 350, true)]
-    [InlineData(1194, 774, true)]
-    [InlineData(834, 1134, false)]
-    [InlineData(412, 852, false)]
-    public async Task Only_a_wide_page_has_its_panel_beside_the_map(double width, double height, bool expected)
+    [InlineData(915, 350, true, true)]
+    [InlineData(1194, 774, true, false)]
+    [InlineData(834, 1134, false, false)]
+    [InlineData(412, 852, false, false)]
+    public async Task Only_a_wide_page_has_its_panel_beside_the_map_and_a_phone_has_it_on_the_right(double width, double height, bool seite, bool rechts)
     {
         var vm = await Open(North(1));
 
         vm.Passe(width, height);
 
-        Assert.Equal(expected, vm.IsSeite);
+        Assert.Equal(seite, vm.IsSeite);
+        Assert.Equal(rechts, vm.IsRechts);
     }
 
     [Fact]

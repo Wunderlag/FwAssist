@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
@@ -12,6 +13,10 @@ public class TabletLayoutTests
 {
     private const int Long = 1194;
     private const int Short = 834;
+
+    // An iPhone Duo unfolded, 951 × 669, less the 84 dp iOS keeps on the right.
+    private const int DuoWidth = 867;
+    private const int DuoHeight = 669;
 
     private static PhoneRender Tablet(int width, int height)
     {
@@ -51,6 +56,7 @@ public class TabletLayoutTests
     [AvaloniaTheory]
     [InlineData(Long, Short, 4, "uebersicht-tablet-quer.png")]
     [InlineData(Short, Long, 2, "uebersicht-tablet-hoch.png")]
+    [InlineData(DuoWidth, DuoHeight, 4, "uebersicht-duo.png")]
     public void On_a_tablet_the_overview_shows_every_helper_without_scrolling(int width, int height, int columns, string picture)
     {
         var tablet = Tablet(width, height);
@@ -67,10 +73,47 @@ public class TabletLayoutTests
 
     [AvaloniaTheory]
     [InlineData(412)]
-    [InlineData(690)]
+    [InlineData(640)]
     public void Below_a_tablets_width_the_overview_keeps_one_column(int width)
     {
         Assert.Equal(1, Columns(Tiles(Tablet(width, 915))));
+    }
+
+    private static List<Button> Helferliste(PhoneRender tablet) =>
+        [.. tablet.Window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("helfer") && b.IsEffectivelyVisible)];
+
+    [AvaloniaFact]
+    public void On_a_tablet_held_sideways_every_helper_is_one_tap_away_from_another()
+    {
+        var tablet = Tablet(Long, Short);
+        Assert.Empty(Helferliste(tablet));
+
+        tablet.Shell.Open("schaummittel");
+        PhoneRender.Settle();
+        var list = Helferliste(tablet);
+        Assert.Equal(tablet.Shell.Home.Groups.Sum(g => g.Tiles.Count), list.Count);
+        Assert.Equal("Schaummittel, geöffnet", AutomationProperties.GetName(Assert.Single(list, b => b.Classes.Contains("offen"))));
+        Assert.All(list, b => Assert.True(b.Bounds.Height >= 48));
+
+        list.Single(b => AutomationProperties.GetName(b) == "Sandsack").Command?.Execute(null);
+        PhoneRender.Settle();
+
+        Assert.Equal("Sandsack", tablet.Shell.Title);
+        Assert.Equal("Sandsack, geöffnet", AutomationProperties.GetName(Assert.Single(Helferliste(tablet), b => b.Classes.Contains("offen"))));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(Long, Short, HydrantenModule.HelperId)]
+    [InlineData(Short, Long, "sandsack")]
+    [InlineData(412, 915, "sandsack")]
+    public void Neither_the_map_nor_a_narrow_window_gives_width_to_the_list_of_helpers(int width, int height, string id)
+    {
+        var tablet = Tablet(width, height);
+
+        tablet.Shell.Open(id);
+        PhoneRender.Settle();
+
+        Assert.Empty(Helferliste(tablet));
     }
 
     [AvaloniaFact]
@@ -113,6 +156,41 @@ public class TabletLayoutTests
         Assert.True(list.Right <= card.X, $"{list}, {card}");
         Assert.True(card.Bottom <= actions.Y && actions.Bottom <= Long, $"{card}, {actions}");
         Assert.True(map.Bottom <= list.Y && map.Height >= Long / 2.0, $"The map lies at {map}.");
+    }
+
+    [AvaloniaFact]
+    public void On_an_unfolded_phone_what_is_tapped_is_on_the_right()
+    {
+        var duo = Tablet(DuoWidth, DuoHeight);
+        var vm = OpenNearest(duo);
+        duo.Capture("hydrantenkarte-duo-liste.png");
+        var map = In(duo, Named(duo, "MapArea"));
+
+        Assert.True(In(duo, Named(duo, "NearestList")).X >= map.Right);
+        Assert.True(In(duo, Named(duo, "Actions")).X >= map.Right);
+        Assert.True(In(duo, Named(duo, "HomeButton")).X >= map.Right);
+
+        vm.WaehleCommand.Execute(vm.Nearest[1]);
+        PhoneRender.Settle();
+        duo.Capture("hydrantenkarte-duo.png");
+
+        Assert.True(In(duo, Named(duo, "HydrantCard")).X >= map.Right);
+        Assert.True(In(duo, Named(duo, "Actions")).Bottom <= DuoHeight);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(412, 915)]
+    [InlineData(915, 412)]
+    [InlineData(Long, Short)]
+    [InlineData(Short, Long)]
+    public void Elsewhere_the_way_back_stays_on_the_left(int width, int height)
+    {
+        var tablet = Tablet(width, height);
+
+        tablet.Shell.Open("sandsack");
+        PhoneRender.Settle();
+
+        Assert.True(In(tablet, Named(tablet, "HomeButton")).X < 48);
     }
 
     // The chosen row is framed twice as thick, so it does not rest on colour alone.

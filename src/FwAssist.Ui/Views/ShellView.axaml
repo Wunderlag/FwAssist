@@ -1,5 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:FwAssist.Ui.Converters"
+             xmlns:ctl="clr-namespace:FwAssist.Ui.Controls"
              xmlns:vm="clr-namespace:FwAssist.AppLogic.ViewModels;assembly=FwAssist.AppLogic"
              x:Class="FwAssist.Ui.Views.ShellView"
              x:DataType="vm:ShellViewModel"
@@ -11,15 +13,54 @@
     <Style Selector="ContentControl#Page > :is(UserControl):not(.wide)">
       <Setter Property="MaxWidth" Value="{StaticResource ContentMaxWidth}" />
     </Style>
+    <!-- From 1100 dp on, a tablet held sideways, the list of all helpers stands beside a helper. -->
+    <Style Selector="Border#Helferliste">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <ContainerQuery Name="shell" Query="min-width:1100">
+      <Style Selector="Border#Helferliste">
+        <Setter Property="IsVisible" Value="True" />
+      </Style>
+    </ContainerQuery>
+    <!-- An unfolded phone is held by its right half: there the way back is on the right, as what is
+         tapped on the pages is. Not on a tablet, nor on a phone held sideways. -->
+    <ContainerQuery Name="shell" Query="min-width:840">
+      <Style Selector="Button#HomeButton">
+        <Setter Property="Grid.Column" Value="2" />
+      </Style>
+    </ContainerQuery>
+    <ContainerQuery Name="shell" Query="min-width:1000">
+      <Style Selector="Button#HomeButton">
+        <Setter Property="Grid.Column" Value="0" />
+      </Style>
+    </ContainerQuery>
+    <ContainerQuery Name="shell" Query="max-height:500">
+      <Style Selector="Button#HomeButton">
+        <Setter Property="Grid.Column" Value="0" />
+      </Style>
+    </ContainerQuery>
+    <Style Selector="Button.helfer">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Padding" Value="12,0" />
+    </Style>
+    <!-- The open one has a bar and a ground, as the tabs have a line: not the colour alone. -->
+    <Style Selector="Button.helfer.offen">
+      <Setter Property="Background" Value="{DynamicResource SignalWashBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SignalBrush}" />
+      <Setter Property="BorderThickness" Value="4,0,0,0" />
+    </Style>
   </UserControl.Styles>
-  <DockPanel x:Name="Root">
+  <DockPanel x:Name="Root" Container.Name="shell" Container.Sizing="WidthAndHeight">
     <!-- The signal strip Lagebuch's header carries, so the two apps read as one family. -->
     <Border DockPanel.Dock="Top" Height="3" Background="{DynamicResource SignalGradientBrush}" />
     <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBarBrush}"
             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"
             Padding="4,4,16,4">
-      <Grid ColumnDefinitions="Auto,*">
-        <Button x:Name="HomeButton" Grid.Column="0" Classes="icon-btn"
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Button x:Name="HomeButton" Classes="icon-btn"
                 IsVisible="{Binding !IsHome}" Command="{Binding GoHomeCommand}"
                 AutomationProperties.Name="Zur Übersicht">
           <PathIcon Data="M20,11 H7.8 L13.4,5.4 L12,4 L4,12 L12,20 L13.4,18.6 L7.8,13 H20 Z" />
@@ -33,6 +74,41 @@
         </Viewbox>
       </Grid>
     </Border>
-    <ContentControl x:Name="Page" Content="{Binding Current}" />
+    <!-- The page is written before the list beside it, so a screen reader meets it first (#129). -->
+    <Grid ColumnDefinitions="Auto,*">
+        <ContentControl x:Name="Page" Grid.Column="1" Content="{Binding Current}" />
+        <Border x:Name="Helferliste" Grid.Column="0">
+          <Border Width="264" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,1,0"
+                  IsVisible="{Binding ShowsHelferliste}">
+            <ScrollViewer>
+              <ItemsControl ItemsSource="{Binding Home.Groups}" Margin="8,8,8,16">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:HelperGroupViewModel">
+                    <StackPanel>
+                      <TextBlock Classes="overline" Margin="12,12,0,4" Text="{Binding Title}" />
+                      <ItemsControl ItemsSource="{Binding Tiles}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:HelperTileViewModel">
+                            <Button Classes="helfer" Classes.offen="{Binding IsOpen}" Command="{Binding OpenCommand}"
+                                    AutomationProperties.Name="{Binding ListName}">
+                              <ctl:SilentContent>
+                                <Grid ColumnDefinitions="24,12,*">
+                                  <PathIcon Width="24" Height="24" Foreground="{DynamicResource SignalBrush}"
+                                            Data="{Binding IconPathData, Converter={x:Static conv:PathDataConverter.Instance}}" />
+                                  <TextBlock Grid.Column="2" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Title}" />
+                                </Grid>
+                              </ctl:SilentContent>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Border>
+        </Border>
+    </Grid>
   </DockPanel>
 </UserControl>

@@ -6,10 +6,10 @@ public enum Kartenanordnung
     /// <summary>The map above, and under it the list or the card in its place: a phone.</summary>
     Gestapelt,
 
-    /// <summary>Beside the map the list or the card in its place: a phone held sideways.</summary>
+    /// <summary>Right of the map, under the thumb, the list or the card in its place: a phone held sideways or unfolded.</summary>
     Seite,
 
-    /// <summary>Beside the map the list and the card under it: a tablet held sideways.</summary>
+    /// <summary>Left of the map the list and the card under it: a tablet held sideways.</summary>
     SeiteMitKarte,
 
     /// <summary>The map above, and under it the list beside the card: a tablet held upright.</summary>

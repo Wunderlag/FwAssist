@@ -63,11 +63,11 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     /// <summary>Close enough that every hydrant around the pin shows as a flag with its numbers.</summary>
     public const int CloseZoom = 17;
 
-    /// <summary>From this width on, in dp, the list and the card stand beside the map: a tablet or a phone held sideways.</summary>
-    public const double SeiteAbBreite = 900;
+    /// <summary>From this width on, in dp, a page wider than high has the list and the card beside the map: a tablet or a phone held sideways, or a phone unfolded.</summary>
+    public const double SeiteAbBreite = 840;
 
     /// <summary>From this height on, in dp, a card fits under the list beside the map.</summary>
-    public const double SeiteMitKarteAbHoehe = 600;
+    public const double SeiteMitKarteAbHoehe = 660;
 
     /// <summary>From this width on, in dp, the list and the card stand beside each other under the map: a tablet held upright.</summary>
     public const double SpaltenAbBreite = 700;
@@ -341,6 +341,7 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     /// <summary>How the page lays out the map, the list and the card; see <see cref="Passe"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSeite))]
+    [NotifyPropertyChangedFor(nameof(IsRechts))]
     [NotifyPropertyChangedFor(nameof(IsSpalten))]
     [NotifyPropertyChangedFor(nameof(ShowsActions))]
     private Kartenanordnung _anordnung;
@@ -369,6 +370,9 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
 
     /// <summary>The list, the card and the buttons stand in a column beside the map.</summary>
     public bool IsSeite => Anordnung is Kartenanordnung.Seite or Kartenanordnung.SeiteMitKarte;
+
+    /// <summary>That column is on the right.</summary>
+    public bool IsRechts => Anordnung == Kartenanordnung.Seite;
 
     /// <summary>The list stands beside the card and the buttons, under the map. Without a list the buttons get the whole width.</summary>
     public bool IsSpalten => Anordnung == Kartenanordnung.Spalten && HasNearest;
@@ -651,7 +655,7 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     /// <summary>The layout for a page of <paramref name="width"/> by <paramref name="height"/> dp.</summary>
     public static Kartenanordnung AnordnungFuer(double width, double height)
     {
-        if (width >= SeiteAbBreite)
+        if (width >= SeiteAbBreite && width > height)
         {
             return height >= SeiteMitKarteAbHoehe ? Kartenanordnung.SeiteMitKarte : Kartenanordnung.Seite;
         }

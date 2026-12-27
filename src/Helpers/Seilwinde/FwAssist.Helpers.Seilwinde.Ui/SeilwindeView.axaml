@@ -3,8 +3,10 @@
              xmlns:ctl="clr-namespace:FwAssist.Ui.Controls;assembly=FwAssist.Ui"
              xmlns:vm="clr-namespace:FwAssist.Helpers.Seilwinde;assembly=FwAssist.Helpers.Seilwinde"
              xmlns:ui="clr-namespace:FwAssist.Helpers.Seilwinde.Ui"
+             xmlns:views="clr-namespace:FwAssist.Ui.Views;assembly=FwAssist.Ui"
              x:Class="FwAssist.Helpers.Seilwinde.Ui.SeilwindeView"
-             x:DataType="vm:SeilwindeViewModel">
+             x:DataType="vm:SeilwindeViewModel"
+             Classes="wide">
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -171,7 +173,7 @@
     </Style>
     <!-- Upright, the bar, RÜCKGÄNGIG and ZURÜCKSETZEN are stacked. Their places are styles, not
          attributes, so that the query below can move them. -->
-    <Style Selector="Grid#Unten > Button#Ergebnisleiste">
+    <Style Selector="Grid#Unten > Panel#Leiste">
       <Setter Property="Grid.ColumnSpan" Value="2" />
     </Style>
     <Style Selector="Grid#Unten > Button#UndoButton">
@@ -189,7 +191,7 @@
          as ZURÜCKSETZEN empties the Gewicht, so they take turns on the left. A tablet held sideways is
          taller than 500 dp and keeps them stacked. -->
     <ContainerQuery Name="seite" Query="max-height:500">
-      <Style Selector="Grid#Unten > Button#Ergebnisleiste, Grid#Unten > Button#UndoButton">
+      <Style Selector="Grid#Unten > Panel#Leiste, Grid#Unten > Button#UndoButton">
         <Setter Property="Grid.Row" Value="0" />
         <Setter Property="Grid.ColumnSpan" Value="1" />
         <Setter Property="Margin" Value="0,0,8,0" />
@@ -207,7 +209,7 @@
   <!-- The tabs sit at the top, under the title bar, as in every helper with pages (#100). The page is
        written before the buttons under it, so a screen reader meets it first (#129). -->
   <!-- The page is a container, so the bar under it can follow the height it has (see Unten). -->
-  <Grid x:Name="Seite" Margin="16" RowDefinitions="Auto,*,Auto" Container.Name="seite" Container.Sizing="Height">
+  <Grid x:Name="Seite" Margin="16" RowDefinitions="Auto,*" Container.Name="seite" Container.Sizing="Height">
     <Border x:Name="Tabs" Grid.Row="0" Classes="tabs">
       <ctl:TabGrid Columns="2">
         <RadioButton x:Name="ZugkraftTab" Classes="tab" GroupName="Seite" Content="ZUGKRAFT"
@@ -218,7 +220,11 @@
     </Border>
 
     <!-- ZUGKRAFT. A form scrolls, so the soft keyboard leaves the field being typed into visible. -->
-    <ScrollViewer x:Name="Form" Grid.Row="1" IsVisible="{Binding IsZugkraft}">
+    <Grid Grid.Row="1" Classes="rechner" RowDefinitions="*,Auto" ColumnDefinitions="*,*"
+          Container.Name="rechner" Container.Sizing="WidthAndHeight" IsVisible="{Binding IsZugkraft}">
+    <ScrollViewer x:Name="Form" Classes="form">
+      <ctl:Rechnerseite Unten="{Binding #UnterDerEingabe.Bounds.Height}">
+      <ScrollViewer Classes="haelfte">
       <StackPanel Spacing="12" Margin="0,0,8,0">
         <StackPanel Spacing="8">
           <ContentControl Content="{Binding Gewicht}" />
@@ -312,6 +318,11 @@
           </ItemsControl>
         </StackPanel>
 
+      </StackPanel>
+      </ScrollViewer>
+      <Border Classes="ergebnis">
+      <ScrollViewer Classes="haelfte">
+      <StackPanel Spacing="12" Margin="0,0,8,0">
         <!-- Read before the number: the values are a hint, nothing official. -->
         <Border x:Name="HinweisOben" Classes="card warnung">
           <StackPanel Spacing="4">
@@ -500,10 +511,45 @@
         <TextBlock Classes="secondary" TextWrapping="Wrap" Text="{x:Static vm:SeilwindeViewModel.Richtwerte}" />
         <TextBlock Classes="secondary" TextWrapping="Wrap" Text="{x:Static vm:SeilwindeViewModel.Quellen}" />
       </StackPanel>
+      </ScrollViewer>
+      </Border>
+      </ctl:Rechnerseite>
     </ScrollViewer>
 
+    <!-- RÜCKGÄNGIG stands above ZURÜCKSETZEN, not in its place: a second tap must not take the reset back (#129). -->
+    <StackPanel x:Name="UnterDerEingabe" Classes="unten" Spacing="8">
+      <views:Ziffernfeld Classes="bedarf" />
+    <Grid x:Name="Unten" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+      <!-- Tapping the bar scrolls to the whole result. -->
+      <Panel x:Name="Leiste" Classes="nur-handy">
+      <Button x:Name="Ergebnisleiste" Classes="leiste" IsVisible="{Binding HasZugkraft}"
+              AutomationProperties.Name="{Binding LeisteName}" Click="ZumErgebnis">
+        <ctl:SilentContent>
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Grid.Column="0" Classes="secondary" VerticalAlignment="Center" TextWrapping="Wrap"
+                       Text="Benötigte Zugkraft" />
+            <!-- At this size the number is not large text, so yellow on white would fall short of
+                 4.5:1: the number keeps the text colour and the badge beside it carries the state. -->
+            <Border x:Name="LeisteMarke" Grid.Column="1" Classes="marke" Margin="8,0" VerticalAlignment="Center"
+                    Classes.gelb="{Binding IsGelb}" Classes.rot="{Binding IsRot}" IsVisible="{Binding HasUmlenkung}">
+              <TextBlock Classes="display" FontSize="{DynamicResource FontSizeLabel}" Text="{Binding Marke}" />
+            </Border>
+            <TextBlock x:Name="LeisteZugkraft" Grid.Column="2" Classes="display" VerticalAlignment="Center"
+                       FontSize="{DynamicResource FontSizeLarge}" Text="{Binding Zugkraft}" />
+          </Grid>
+        </ctl:SilentContent>
+      </Button>
+      </Panel>
+      <Button x:Name="UndoButton" HorizontalAlignment="Stretch"
+              Content="RÜCKGÄNGIG" Command="{Binding Undo.UndoCommand}" IsVisible="{Binding Undo.CanUndo}" />
+      <Button x:Name="ResetButton" HorizontalAlignment="Stretch"
+              Content="ZURÜCKSETZEN" Command="{Binding ResetCommand}" />
+    </Grid>
+    </StackPanel>
+    </Grid>
+
     <!-- UMLENKUNGEN: the common setups, each a drawing with its rule. -->
-    <ScrollViewer x:Name="Umlenkungen" Grid.Row="1" IsVisible="{Binding IsUmlenkungen}">
+    <ScrollViewer x:Name="Umlenkungen" Grid.Row="1" MaxWidth="{StaticResource ContentMaxWidth}" IsVisible="{Binding IsUmlenkungen}">
       <StackPanel Spacing="12" Margin="0,0,8,0">
         <Border Classes="card">
           <StackPanel Spacing="8">
@@ -650,32 +696,5 @@
                    Text="Je Rolle 10 % Verlust gerechnet. Die Lehrunterlagen rechnen ohne Verlust (2 ×, 3 ×); mit Verlust bleibt die Seilkraft am Gerät auf der sicheren Seite." />
       </StackPanel>
     </ScrollViewer>
-
-    <!-- RÜCKGÄNGIG stands above ZURÜCKSETZEN, not in its place: a second tap must not take the reset back (#129). -->
-    <Grid x:Name="Unten" Grid.Row="2" Margin="0,12,0,0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto"
-          IsVisible="{Binding IsZugkraft}">
-      <!-- Tapping the bar scrolls to the whole result. -->
-      <Button x:Name="Ergebnisleiste" Classes="leiste" IsVisible="{Binding HasZugkraft}"
-              AutomationProperties.Name="{Binding LeisteName}" Click="ZumErgebnis">
-        <ctl:SilentContent>
-          <Grid ColumnDefinitions="*,Auto,Auto">
-            <TextBlock Grid.Column="0" Classes="secondary" VerticalAlignment="Center" TextWrapping="Wrap"
-                       Text="Benötigte Zugkraft" />
-            <!-- At this size the number is not large text, so yellow on white would fall short of
-                 4.5:1: the number keeps the text colour and the badge beside it carries the state. -->
-            <Border x:Name="LeisteMarke" Grid.Column="1" Classes="marke" Margin="8,0" VerticalAlignment="Center"
-                    Classes.gelb="{Binding IsGelb}" Classes.rot="{Binding IsRot}" IsVisible="{Binding HasUmlenkung}">
-              <TextBlock Classes="display" FontSize="{DynamicResource FontSizeLabel}" Text="{Binding Marke}" />
-            </Border>
-            <TextBlock x:Name="LeisteZugkraft" Grid.Column="2" Classes="display" VerticalAlignment="Center"
-                       FontSize="{DynamicResource FontSizeLarge}" Text="{Binding Zugkraft}" />
-          </Grid>
-        </ctl:SilentContent>
-      </Button>
-      <Button x:Name="UndoButton" HorizontalAlignment="Stretch"
-              Content="RÜCKGÄNGIG" Command="{Binding Undo.UndoCommand}" IsVisible="{Binding Undo.CanUndo}" />
-      <Button x:Name="ResetButton" HorizontalAlignment="Stretch"
-              Content="ZURÜCKSETZEN" Command="{Binding ResetCommand}" />
-    </Grid>
   </Grid>
 </UserControl>

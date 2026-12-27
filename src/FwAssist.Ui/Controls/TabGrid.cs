@@ -156,7 +156,7 @@ public sealed class TabGrid : Panel
     internal static double NarrowestWidth(Control child)
     {
         child.Measure(Size.Infinity);
-        var texts = child.GetVisualDescendants().OfType<TextBlock>().Where(t => !string.IsNullOrEmpty(t.Text)).ToList();
+        var texts = child.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsVisible && !string.IsNullOrEmpty(t.Text)).ToList();
         if (texts.Count == 0)
         {
             return child.DesiredSize.Width;

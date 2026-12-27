@@ -3,27 +3,42 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using FwAssist.Composition;
+using FwAssist.Helpers.Baustoffe;
 using FwAssist.Helpers.Hydranten;
 using FwAssist.Helpers.Sandsack;
 using FwAssist.Helpers.Schaummittel;
+using FwAssist.Helpers.Seilwinde;
+using FwAssist.Helpers.Strahlenschutz;
+using FwAssist.Helpers.Zmz;
 using FwAssist.Ui.Views;
 
 namespace FwAssist.Acceptance.Tests;
 
 // On a tablet or a phone held sideways a page keeps to one column in the middle instead of
-// stretching a tile or a button across the whole screen. The Hydrantenkarte and the Übersicht use
-// the screen (#129); TabletLayoutTests holds how.
+// stretching a tile or a button across the whole screen. The Hydrantenkarte, the Übersicht and the
+// Rechner use the screen (#129); TabletLayoutTests and RechnerTabletTests hold how.
 public class ContentColumnTests
 {
     private const double Column = 640;
     private const int Tablet = 800;
+
+    // The Übersicht is the third kind. The Rechner put their input beside the result.
+    private static readonly string[] Wide =
+    [
+        HydrantenModule.HelperId,
+        SchaummittelModule.HelperId,
+        SandsackModule.HelperId,
+        SeilwindeModule.HelperId,
+        StrahlenschutzModule.HelperId,
+        BaustoffeModule.HelperId,
+    ];
 
     public static TheoryData<string> Pages
     {
         get
         {
             var pages = new TheoryData<string> { "Einstellungen", "Info" };
-            foreach (var module in CompositionRoot.Modules.Where(m => m.Id != HydrantenModule.HelperId))
+            foreach (var module in CompositionRoot.Modules.Where(m => !Wide.Contains(m.Id)))
             {
                 pages.Add(module.Id);
             }
@@ -88,10 +103,11 @@ public class ContentColumnTests
         Assert.Equal(0, bounds.X, precision: 0);
     }
 
+    public static TheoryData<string> WidePages => [.. Wide, "Übersicht"];
+
     [AvaloniaTheory]
-    [InlineData("Übersicht")]
-    [InlineData(HydrantenModule.HelperId)]
-    public void The_overview_and_the_Hydrantenkarte_keep_the_whole_screen(string page)
+    [MemberData(nameof(WidePages))]
+    public void The_overview_the_Hydrantenkarte_and_the_Rechner_keep_the_whole_screen(string page)
     {
         var phone = Open(page, Tablet);
 
@@ -104,7 +120,7 @@ public class ContentColumnTests
     [AvaloniaFact]
     public void The_tabs_of_a_helper_lie_in_the_column_above_what_they_switch()
     {
-        var phone = Open(SchaummittelModule.HelperId, Tablet);
+        var phone = Open(ZmzModule.HelperId, Tablet);
 
         var tabs = phone.Window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Tabs");
         var at = tabs.TranslatePoint(default, phone.Window) ?? throw new InvalidOperationException("The tabs are not in the window.");
