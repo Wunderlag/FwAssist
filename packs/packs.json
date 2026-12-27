@@ -1,0 +1,197 @@
+{
+  "formatVersion": 2,
+  "packs": [
+    {
+      "slug": "aic",
+      "name": "Landkreis Aichach-Friedberg",
+      "version": 7,
+      "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/aic-v7-web.zip",
+      "sizeBytes": 22207942,
+      "sha256": "b5b11d7a9e8067cadbae6e0cf5fa760092ead1615c4b377a7c0e209da136b7de",
+      "bounds": {
+        "west": 10.8235042,
+        "south": 48.1647818,
+        "east": 11.3521214,
+        "north": 48.6472439
+      },
+      "boundaryUrl": "https://raw.githubusercontent.com/CodeForFire/lagebuch-geodata/main/boundaries/aic.geojson",
+      "minZoom": 0,
+      "maxZoom": 15,
+      "builtAt": "2026-12-14T09:48:05Z",
+      "attribution": "Karte, Wasserentnahmestellen, Adressen, Straßennetz: © OpenStreetMap-Mitwirkende (ODbL). Höhen: DGM5 © Bayerische Vermessungsverwaltung (CC BY 4.0).",
+      "roads": {
+        "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/aic-roads-v7-web2.zip",
+        "sizeBytes": 13897531,
+        "sha256": "3019c0c6c3b9b8ac1d003161c8bfe114edb3c034f52006d5a18c29b949416365"
+      }
+    },
+    {
+      "slug": "dah",
+      "name": "Landkreis Dachau",
+      "version": 7,
+      "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/dah-v7-web.zip",
+      "sizeBytes": 18227882,
+      "sha256": "4b542a544fa33e13e1278772419fae3c9de4ed00b508e03cdab12b57c8b36716",
+      "bounds": {
+        "west": 11.0694606,
+        "south": 48.174158,
+        "east": 11.6225944,
+        "north": 48.4823585
+      },
+      "boundaryUrl": "https://raw.githubusercontent.com/CodeForFire/lagebuch-geodata/main/boundaries/dah.geojson",
+      "minZoom": 0,
+      "maxZoom": 15,
+      "builtAt": "2026-12-14T09:47:42Z",
+      "attribution": "Karte, Wasserentnahmestellen, Adressen, Straßennetz: © OpenStreetMap-Mitwirkende (ODbL). Höhen: DGM5 © Bayerische Vermessungsverwaltung (CC BY 4.0).",
+      "roads": {
+        "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/dah-roads-v7-web2.zip",
+        "sizeBytes": 10940154,
+        "sha256": "7b714447303a1386365574fb3ff6132c37f5a1875064fd9e96cf64e562ec768c"
+      }
+    },
+    {
+      "slug": "ed",
+      "name": "Landkreis Erding ",
+      "version": 2,
+      "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/ed-v2-web.zip",
+      "sizeBytes": 21568726,
+      "sha256": "d1a95c82fc4913ee7d97ebc074a9912fed2fe328ada4398fc5a8addf0661ccaa",
+      "bounds": {
+        "west": 11.6907604,
+        "south": 48.1127109,
+        "east": 12.2956896,
+        "north": 48.4817669
+      },
+      "boundaryUrl": "https://raw.githubusercontent.com/CodeForFire/lagebuch-geodata/main/boundaries/ed.geojson",
+      "minZoom": 0,
+      "maxZoom": 15,
+      "builtAt": "2026-11-23T22:03:26Z",
+      "attribution": "Karte, Wasserentnahmestellen, Adressen, Straßennetz: © OpenStreetMap-Mitwirkende (ODbL). Höhen: DGM5 © Bayerische Vermessungsverwaltung (CC BY 4.0).",
+      "roads": {
+        "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/ed-roads-v2-web2.zip",
+        "sizeBytes": 9210030,
+        "sha256": "7ac47d068bb13aa55a1ab9e370541dfd6109b0e5af0728ab2c08f30b89c70934"
+      }
+    },
+    {
+      "slug": "ffb",
+      "name": "Landkreis Fürstenfeldbruck",
+      "version": 8,
+      "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/ffb-v8-web.zip",
+      "sizeBytes": 14969707,
+      "sha256": "c31152ce56243f2b5c4adf1cc90d56b07aa15632431b28b115facdc6edce973d",
+      "bounds": {
+        "west": 10.9526842,
+        "south": 48.0607298,
+        "east": 11.453179,
+        "north": 48.3237025
+      },
+      "boundaryUrl": "https://raw.githubusercontent.com/CodeForFire/lagebuch-geodata/main/boundaries/ffb.geojson",
+      "minZoom": 0,
+      "maxZoom": 15,
+      "builtAt": "2026-12-14T07:30:17Z",
+      "attribution": "Karte, Wasserentnahmestellen, Adressen, Straßennetz: © OpenStreetMap-Mitwirkende (ODbL). Höhen: DGM5 © Bayerische Vermessungsverwaltung (CC BY 4.0).",
+      "roads": {
+        "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/ffb-roads-v8-web2.zip",
+        "sizeBytes": 11413986,
+        "sha256": "18e65515a48dd385afecafe527b34b11f2eb5ccf15dd30793897b8428ea7a93c"
+      }
+    },
+    {
+      "slug": "lkr-muenchen",
+      "name": "Landkreis München",
+      "version": 5,
+      "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/lkr-muenchen-v5-web.zip",
+      "sizeBytes": 31067533,
+      "sha256": "a5a5de76aa93697485ea6a3c583b19b0c9ccd830ac84da6bfc63ce922aa9cebf",
+      "bounds": {
+        "west": 11.3448633,
+        "south": 47.8889554,
+        "east": 11.892231,
+        "north": 48.3261567
+      },
+      "boundaryUrl": "https://raw.githubusercontent.com/CodeForFire/lagebuch-geodata/main/boundaries/lkr-muenchen.geojson",
+      "minZoom": 0,
+      "maxZoom": 15,
+      "builtAt": "2026-11-24T09:22:51Z",
+      "attribution": "Karte, Wasserentnahmestellen, Adressen, Straßennetz: © OpenStreetMap-Mitwirkende (ODbL). Höhen: DGM5 © Bayerische Vermessungsverwaltung (CC BY 4.0).",
+      "roads": {
+        "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/lkr-muenchen-roads-v5-web2.zip",
+        "sizeBytes": 28834027,
+        "sha256": "2bd200e0e2519557fd4c3b3eaa6ca4d9fb2ac4a7b59c228f6ab8e2c64dc4c6fe"
+      }
+    },
+    {
+      "slug": "ll",
+      "name": "Landkreis Landsberg am Lech",
+      "version": 7,
+      "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/ll-v7-web.zip",
+      "sizeBytes": 16749058,
+      "sha256": "83efd5bd4feb45c129211443a5191969fd57e99ecbd31d7a973e44e107ca397a",
+      "bounds": {
+        "west": 10.708293,
+        "south": 47.8152297,
+        "east": 11.2109129,
+        "north": 48.2646821
+      },
+      "boundaryUrl": "https://raw.githubusercontent.com/CodeForFire/lagebuch-geodata/main/boundaries/ll.geojson",
+      "minZoom": 0,
+      "maxZoom": 15,
+      "builtAt": "2026-12-14T09:50:02Z",
+      "attribution": "Karte, Wasserentnahmestellen, Adressen, Straßennetz: © OpenStreetMap-Mitwirkende (ODbL). Höhen: DGM5 © Bayerische Vermessungsverwaltung (CC BY 4.0).",
+      "roads": {
+        "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/ll-roads-v7-web2.zip",
+        "sizeBytes": 10285562,
+        "sha256": "c29efd205c3f7e52cf9ed5935c4aecacffcdff0cbca596cd5453c728e5e9e693"
+      }
+    },
+    {
+      "slug": "muenchen",
+      "name": "Landeshauptstadt München",
+      "version": 6,
+      "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/muenchen-v6-web.zip",
+      "sizeBytes": 30466371,
+      "sha256": "4f02a722940923137c288216f123b014e7d01ba2c5722f4761e0a554424bf600",
+      "bounds": {
+        "west": 11.3204562,
+        "south": 48.0346446,
+        "east": 11.7632067,
+        "north": 48.2750945
+      },
+      "boundaryUrl": "https://raw.githubusercontent.com/CodeForFire/lagebuch-geodata/main/boundaries/muenchen.geojson",
+      "minZoom": 0,
+      "maxZoom": 15,
+      "builtAt": "2026-12-14T09:47:27Z",
+      "attribution": "Karte, Wasserentnahmestellen, Adressen, Straßennetz: © OpenStreetMap-Mitwirkende (ODbL). Höhen: DGM5 © Bayerische Vermessungsverwaltung (CC BY 4.0).",
+      "roads": {
+        "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/muenchen-roads-v6-web2.zip",
+        "sizeBytes": 30878553,
+        "sha256": "e6a7eda2d2835cf1e1900bbe49c272b8b59b2387d420e6f8e53a0a3837339704"
+      }
+    },
+    {
+      "slug": "sta",
+      "name": "Landkreis Starnberg",
+      "version": 7,
+      "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/sta-v7-web.zip",
+      "sizeBytes": 13377199,
+      "sha256": "1dc2260352c3d82b9e849a9ac90237aa8b0ee415b5b1acd7f452f5994bbdbd1f",
+      "bounds": {
+        "west": 11.0887358,
+        "south": 47.7929782,
+        "east": 11.4737053,
+        "north": 48.1634134
+      },
+      "boundaryUrl": "https://raw.githubusercontent.com/CodeForFire/lagebuch-geodata/main/boundaries/sta.geojson",
+      "minZoom": 0,
+      "maxZoom": 15,
+      "builtAt": "2026-12-14T09:48:22Z",
+      "attribution": "Karte, Wasserentnahmestellen, Adressen, Straßennetz: © OpenStreetMap-Mitwirkende (ODbL). Höhen: DGM5 © Bayerische Vermessungsverwaltung (CC BY 4.0).",
+      "roads": {
+        "downloadUrl": "https://wunderlag.github.io/FwAssist/packs/sta-roads-v7-web2.zip",
+        "sizeBytes": 7921364,
+        "sha256": "8bc3186ec17d4cac76458c3adc56feb7c7fda09a9624a65da6ff4b4726def1c0"
+      }
+    }
+  ]
+}
