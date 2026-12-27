@@ -38,6 +38,12 @@ public interface IHelperModule
     IReadOnlyList<string> DeviceOnlyKeys => [];
 
     /// <summary>
+    /// Whether the page needs the whole width of a tablet, as a map does. The shell then does not
+    /// put the list of helpers beside it.
+    /// </summary>
+    bool NeedsWholeWidth => false;
+
+    /// <summary>
     /// Creates the helper's view model. Called once per process: the shell keeps the instance, so
     /// a stopwatch keeps running while the user looks at another helper.
     /// </summary>

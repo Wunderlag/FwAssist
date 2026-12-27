@@ -63,6 +63,18 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     /// <summary>Close enough that every hydrant around the pin shows as a flag with its numbers.</summary>
     public const int CloseZoom = 17;
 
+    /// <summary>From this width on, in dp, a page wider than high has the list and the card beside the map: a tablet or a phone held sideways, or a phone unfolded.</summary>
+    public const double SeiteAbBreite = 840;
+
+    /// <summary>From this height on, in dp, a card fits under the list beside the map.</summary>
+    public const double SeiteMitKarteAbHoehe = 660;
+
+    /// <summary>From this width on, in dp, the list and the card stand beside each other under the map: a tablet held upright.</summary>
+    public const double SpaltenAbBreite = 700;
+
+    /// <summary>The least height, in dp, for that: the map keeps more than half of the page.</summary>
+    public const double SpaltenAbHoehe = 800;
+
     public const string NoMapText = "Keine Karte auf diesem Gerät. Kartenpakete unter Einstellungen laden.";
 
     public const string NoPackForFahrzeugText = "Kein Kartenpaket für die Fahrzeugposition. Kartenpakete unter Einstellungen laden.";
@@ -330,6 +342,7 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNearest))]
     [NotifyPropertyChangedFor(nameof(Nummern))]
+    [NotifyPropertyChangedFor(nameof(IsSpalten))]
     private IReadOnlyList<HydrantRow> _nearest = [];
 
     /// <summary>
@@ -339,6 +352,14 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     /// </summary>
     [ObservableProperty]
     private IReadOnlyList<GeoPoint>? _uebersicht;
+
+    /// <summary>How the page lays out the map, the list and the card; see <see cref="Passe"/>.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSeite))]
+    [NotifyPropertyChangedFor(nameof(IsRechts))]
+    [NotifyPropertyChangedFor(nameof(IsSpalten))]
+    [NotifyPropertyChangedFor(nameof(ShowsActions))]
+    private Kartenanordnung _anordnung;
 
     /// <summary>Why the hydrants could not be read, in German; null when they could.</summary>
     [ObservableProperty]
@@ -357,9 +378,19 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
 
     /// <summary>
     /// NÄCHSTE HYDRANTEN and the two Fzg buttons: not while placing, not while the question is
-    /// open, and not while a hydrant's card is, whose one action is the Pfeil (#261).
+    /// open, and not while a hydrant's card is, whose one action is the Pfeil (#261), unless the
+    /// page has room for both.
     /// </summary>
-    public bool ShowsActions => !IsPlacing && !IsConfirmingLoeschen && !HasSelected;
+    public bool ShowsActions => !IsPlacing && !IsConfirmingLoeschen && (!HasSelected || ListeBleibt);
+
+    /// <summary>The list, the card and the buttons stand in a column beside the map.</summary>
+    public bool IsSeite => Anordnung is Kartenanordnung.Seite or Kartenanordnung.SeiteMitKarte;
+
+    /// <summary>That column is on the right.</summary>
+    public bool IsRechts => Anordnung == Kartenanordnung.Seite;
+
+    /// <summary>The list stands beside the card and the buttons, under the map. Without a list the buttons get the whole width.</summary>
+    public bool IsSpalten => Anordnung == Kartenanordnung.Spalten && HasNearest;
 
     /// <summary>
     /// STANDORT ÜBERNEHMEN in the bar: the vehicle is being placed on a map and the platform can
@@ -457,7 +488,8 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
 
     /// <summary>
     /// The number of each hydrant in the list of the nearest, for its flag on the map; null while
-    /// the list is closed, so the card, the Richtungspfeil and the bare map show no numbers (#213).
+    /// the list is closed, so the Richtungspfeil, the bare map and, where it takes the list's place,
+    /// the card show no numbers (#213).
     /// </summary>
     public IReadOnlyDictionary<WaterPoint, int>? Nummern =>
         HasNearest ? Nearest.ToDictionary<HydrantRow, WaterPoint, int>(r => r.Point, r => r.Nummer, ReferenceEqualityComparer.Instance) : null;
@@ -653,10 +685,48 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
         StandortMeldung = null;
     }
 
+    // The page has room for the list and a hydrant's card at once.
+    private bool ListeBleibt => Anordnung is Kartenanordnung.SeiteMitKarte or Kartenanordnung.Spalten;
+
+    /// <summary>
+    /// Lays the page out for its size, in dp. A tablet turned while a hydrant is open keeps the
+    /// card, and the list comes back beside it or goes behind it.
+    /// </summary>
+    public void Passe(double width, double height) => Anordnung = AnordnungFuer(width, height);
+
+    /// <summary>The layout for a page of <paramref name="width"/> by <paramref name="height"/> dp.</summary>
+    public static Kartenanordnung AnordnungFuer(double width, double height)
+    {
+        if (width >= SeiteAbBreite && width > height)
+        {
+            return height >= SeiteMitKarteAbHoehe ? Kartenanordnung.SeiteMitKarte : Kartenanordnung.Seite;
+        }
+
+        return width >= SpaltenAbBreite && height >= SpaltenAbHoehe ? Kartenanordnung.Spalten : Kartenanordnung.Gestapelt;
+    }
+
+    partial void OnAnordnungChanged(Kartenanordnung value)
+    {
+        if (!HasSelected)
+        {
+            return;
+        }
+
+        if (!ListeBleibt)
+        {
+            CoverList();
+        }
+        else if (_listBehindCard.Count > 0)
+        {
+            Nearest = _listBehindCard;
+            _listBehindCard = [];
+        }
+    }
+
     // The card takes the list's place: both open together leave no map on a small phone (#129).
     private void CoverList()
     {
-        if (HasNearest)
+        if (HasNearest && !ListeBleibt)
         {
             _listBehindCard = Nearest;
             Nearest = [];
@@ -678,6 +748,9 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
             return;
         }
 
+        // Only a page with room for both offers it beside a card; the bar is the vehicle's now. Not
+        // KarteSchliessen: that would move the map to the list, which closes too.
+        Selected = null;
         Nearest = [];
         IsPlacing = true;
         Map.ChangeViewCommand.Execute(new MapViewChange(from, Math.Max(Map.Zoom, CloseZoom)));
@@ -698,6 +771,8 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
     [RelayCommand(CanExecute = nameof(HasFahrzeug))]
     private void FahrzeugLoeschen()
     {
+        // Only a page with room for both offers it beside a card; the bar is the question's now.
+        KarteSchliessen();
         IsConfirmingLoeschen = true;
         _screenReader?.Announce(LoeschenFrage);
     }
@@ -772,10 +847,11 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
             .ThenBy(r => r.WegMetres ?? r.Metres));
         if (HasNearest)
         {
-            // Measured along the ways, other hydrants may be the nearest: only then the map moves again.
+            // Measured along the ways, other hydrants may be the nearest: only then the map moves again,
+            // and not away from a hydrant whose card is open beside the list.
             var others = measured.Any(m => !Nearest.Any(n => ReferenceEquals(n.Point, m.Point)));
             Nearest = measured;
-            if (others)
+            if (others && !HasSelected)
             {
                 ZeigeUebersicht(from, measured);
             }
@@ -1308,7 +1384,7 @@ public sealed partial class HydrantenkarteViewModel : ObservableObject, IHelperP
             return;
         }
 
-        var list = _listBehindCard;
+        var list = ListeBleibt ? Nearest : _listBehindCard;
         Selected = null;
         Nearest = list;
         if (list.Count > 0 && Fahrzeug is { } from)

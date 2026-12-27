@@ -31,6 +31,14 @@ public sealed partial class HelperTileViewModel : ObservableObject
 
     public string IconPathData { get; }
 
+    /// <summary>Whether this helper is the page on screen, for the list beside it on a tablet.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ListName))]
+    private bool _isOpen;
+
+    /// <summary>What a screen reader says for the helper in that list.</summary>
+    public string ListName => IsOpen ? $"{Title}, geöffnet" : Title;
+
     [RelayCommand]
     private void Open() => _open(Id);
 }

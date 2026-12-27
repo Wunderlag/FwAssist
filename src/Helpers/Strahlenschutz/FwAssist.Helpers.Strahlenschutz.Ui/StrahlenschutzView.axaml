@@ -2,8 +2,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctl="clr-namespace:FwAssist.Ui.Controls;assembly=FwAssist.Ui"
              xmlns:vm="clr-namespace:FwAssist.Helpers.Strahlenschutz;assembly=FwAssist.Helpers.Strahlenschutz"
+             xmlns:views="clr-namespace:FwAssist.Ui.Views;assembly=FwAssist.Ui"
              x:Class="FwAssist.Helpers.Strahlenschutz.Ui.StrahlenschutzView"
-             x:DataType="vm:StrahlenschutzViewModel">
+             x:DataType="vm:StrahlenschutzViewModel"
+             Classes="wide">
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -23,6 +25,26 @@
       <Setter Property="Stroke" Value="{DynamicResource SignalBrush}" />
       <Setter Property="StrokeThickness" Value="3" />
     </Style>
+    <!-- Beside each other where the page is wide, with where the TKZ is read under both. -->
+    <Style Selector="ContentControl.tkz, ContentControl.abstand">
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+    </Style>
+    <Style Selector="ContentControl.abstand">
+      <Setter Property="Grid.Row" Value="2" />
+    </Style>
+    <ContainerQuery Name="rechner" Query="min-width:660">
+      <Style Selector="ContentControl.tkz, ContentControl.abstand">
+        <Setter Property="Grid.ColumnSpan" Value="1" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+      </Style>
+      <Style Selector="ContentControl.tkz">
+        <Setter Property="Margin" Value="0,0,8,0" />
+      </Style>
+      <Style Selector="ContentControl.abstand">
+        <Setter Property="Grid.Row" Value="0" />
+        <Setter Property="Grid.Column" Value="1" />
+      </Style>
+    </ContainerQuery>
     <Style Selector="Viewbox.zettel">
       <Setter Property="MaxWidth" Value="110" />
       <Setter Property="HorizontalAlignment" Value="Center" />
@@ -44,13 +66,15 @@
       </ctl:TabGrid>
     </Border>
     <!-- The form is written before the button under it, so a screen reader meets it first (#129). -->
-    <Grid RowDefinitions="*,Auto">
-    <ScrollViewer x:Name="Form" Grid.Row="0">
-      <StackPanel Spacing="20">
-        <StackPanel x:Name="TkzFields" Spacing="12" IsVisible="{Binding IsTkz}">
-          <ContentControl Content="{Binding Tkz}" />
+    <Grid Classes="rechner" RowDefinitions="*,Auto" ColumnDefinitions="*,*"
+          Container.Name="rechner" Container.Sizing="WidthAndHeight">
+    <ScrollViewer x:Name="Form" Classes="form">
+      <ctl:Rechnerseite Unten="{Binding #Unten.Bounds.Height}">
+      <ScrollViewer Classes="haelfte" IsVisible="{Binding IsTkz}">
+        <Grid x:Name="TkzFields" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,*">
+          <ContentControl Classes="tkz" Content="{Binding Tkz}" />
           <!-- Where the TKZ is read, right under its field, for whoever does not know Klasse 7 by heart (#112). -->
-          <StackPanel x:Name="TkzHilfe" Spacing="4">
+          <StackPanel x:Name="TkzHilfe" Grid.Row="1" Grid.ColumnSpan="2" Spacing="4" Margin="0,12">
             <Border x:Name="TkzZettel" Background="Transparent"
                     AutomationProperties.Name="Gefahrzettel 7B und 7C, das Feld für die TKZ ist markiert">
               <ctl:SilentContent>
@@ -79,7 +103,13 @@
             <TextBlock Classes="secondary" TextWrapping="Wrap"
                        Text="7A (I-WEISS) hat kein TKZ-Feld: TKZ 0. Auch das Beförderungspapier nennt die TKZ." />
           </StackPanel>
-          <ContentControl Content="{Binding TkzAbstand}" />
+          <ContentControl Classes="abstand" Content="{Binding TkzAbstand}" />
+        </Grid>
+      </ScrollViewer>
+      <Border Classes="ergebnis">
+      <ScrollViewer Classes="haelfte">
+      <StackPanel Spacing="20">
+        <StackPanel Spacing="12" IsVisible="{Binding IsTkz}">
 
           <!-- Inset on the right so the overlay scroll bar never sits on the right-aligned values. -->
           <StackPanel x:Name="ResultPanel" Spacing="4" Margin="0,0,8,0" IsVisible="{Binding HasResults}">
@@ -123,9 +153,13 @@
         <!-- The reference sections of the chosen tab. -->
         <ctl:Referenzabschnitte x:Name="Abschnitte" ItemsSource="{Binding Abschnitte}" Classes="long-keys" Margin="0,0,8,0" />
       </StackPanel>
+      </ScrollViewer>
+      </Border>
+      </ctl:Rechnerseite>
     </ScrollViewer>
     <!-- RÜCKGÄNGIG stands above ZURÜCKSETZEN, not in its place: a second tap must not take the reset back (#129). -->
-    <StackPanel Grid.Row="1" Margin="0,12,0,0" Spacing="8" IsVisible="{Binding IsTkz}">
+    <StackPanel x:Name="Unten" Classes="unten" Spacing="8" IsVisible="{Binding IsTkz}">
+      <views:Ziffernfeld />
       <Button x:Name="UndoButton" HorizontalAlignment="Stretch" Content="RÜCKGÄNGIG"
               Command="{Binding Undo.UndoCommand}" IsVisible="{Binding Undo.CanUndo}" />
       <Button x:Name="ResetButton" HorizontalAlignment="Stretch"

@@ -1,6 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:ctl="clr-namespace:FwAssist.Ui.Controls">
+        xmlns:ctl="clr-namespace:FwAssist.Ui.Controls"
+        xmlns:views="clr-namespace:FwAssist.Ui.Views">
 
   <!-- The base control styles from Lagebuch's Theme/Styles.axaml, without the classes that only
        its incident views use. Change a shared look in both repositories, or accept the drift. -->
@@ -545,6 +546,89 @@
        list can then be pulled past its end and comes back (EdgeBounce). -->
   <Style Selector=":is(UserControl).edge-bounce :is(ScrollViewer)">
     <Setter Property="ctl:EdgeBounce.IsEnabled" Value="True" />
+  </Style>
+
+  <!-- A Rechner. Its page has the class "wide", and under the tabs a Grid.rechner, the container
+       "rechner", that holds the ScrollViewer.form over the Panel.unten with the buttons. As it stands
+       here it is a phone's: the form scrolls as one column. From 660 dp on the form's two halves
+       stand beside each other and each scrolls by itself, the buttons go under the input on the
+       right, and the Ziffernfeld comes in for the system's keyboard. One condition to a query, the
+       later one wins: Avalonia 12 looks only at the last of two joined by "and". -->
+  <Style Selector="ScrollViewer.form, :is(Panel).unten">
+    <Setter Property="Grid.ColumnSpan" Value="2" />
+  </Style>
+  <Style Selector=":is(Panel).unten">
+    <Setter Property="Grid.Row" Value="1" />
+    <Setter Property="Margin" Value="0,12,0,0" />
+  </Style>
+  <Style Selector="ScrollViewer.haelfte">
+    <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="views|Ziffernfeld">
+    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="Margin" Value="0,0,0,4" />
+  </Style>
+  <ContainerQuery Name="rechner" Query="min-width:660">
+    <Style Selector="ScrollViewer.form">
+      <Setter Property="Grid.RowSpan" Value="2" />
+      <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+    </Style>
+    <Style Selector=":is(Panel).unten">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Grid.ColumnSpan" Value="1" />
+      <Setter Property="Margin" Value="12,12,0,0" />
+    </Style>
+    <Style Selector="ctl|Rechnerseite">
+      <Setter Property="Nebeneinander" Value="True" />
+    </Style>
+    <Style Selector="ScrollViewer.haelfte">
+      <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+    </Style>
+    <Style Selector="Border.ergebnis">
+      <Setter Property="Background" Value="{DynamicResource SurfaceRaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+      <Setter Property="Padding" Value="16,12,8,12" />
+    </Style>
+    <Style Selector="Panel.nur-handy">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="views|Ziffernfeld">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="views|NumberBox TextBox">
+      <Setter Property="InputMethod.IsInputMethodEnabled" Value="False" />
+    </Style>
+  </ContainerQuery>
+  <ContainerQuery Name="rechner" Query="min-height:640">
+    <Style Selector="views|Ziffernfeld">
+      <Setter Property="Tastenhoehe" Value="56" />
+    </Style>
+  </ContainerQuery>
+  <ContainerQuery Name="rechner" Query="min-height:900">
+    <Style Selector="views|Ziffernfeld">
+      <Setter Property="Tastenhoehe" Value="72" />
+    </Style>
+  </ContainerQuery>
+  <!-- An unfolded phone spares the height only while a number is typed. -->
+  <ContainerQuery Name="rechner" Query="max-height:580">
+    <Style Selector="views|Ziffernfeld:not(:aktiv)">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+  </ContainerQuery>
+  <!-- A phone held sideways has no height for the pad: there the system's keyboard stays. -->
+  <ContainerQuery Name="rechner" Query="max-height:460">
+    <Style Selector="views|Ziffernfeld">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="views|NumberBox TextBox">
+      <Setter Property="InputMethod.IsInputMethodEnabled" Value="True" />
+    </Style>
+  </ContainerQuery>
+  <!-- A form too long to spare the height shows the pad only while a number is typed. -->
+  <Style Selector="views|Ziffernfeld.bedarf:not(:aktiv)">
+    <Setter Property="IsVisible" Value="False" />
   </Style>
 
   <!-- Android's "Animationen entfernen": ShellView has the class while it is on, and a change of

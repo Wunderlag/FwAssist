@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:FwAssist.Ui.Views"
+             x:Class="FwAssist.Ui.Views.Ziffernfeld">
+  <UserControl.Styles>
+    <!-- No key takes the focus: the field being typed into keeps it, and with it its frame. -->
+    <Style Selector="Button">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="MinHeight" Value="{Binding $parent[views:Ziffernfeld].Tastenhoehe}" />
+    </Style>
+    <Style Selector="Button.ziffer">
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeLarge}" />
+    </Style>
+  </UserControl.Styles>
+  <Grid ColumnDefinitions="*,8,*,8,*,8,*" RowDefinitions="Auto,8,Auto,8,Auto,8,Auto">
+    <Button Grid.Row="0" Grid.Column="0" Classes="ziffer" Content="1" Click="OnZiffer" />
+    <Button Grid.Row="0" Grid.Column="2" Classes="ziffer" Content="2" Click="OnZiffer" />
+    <Button Grid.Row="0" Grid.Column="4" Classes="ziffer" Content="3" Click="OnZiffer" />
+    <Button Grid.Row="2" Grid.Column="0" Classes="ziffer" Content="4" Click="OnZiffer" />
+    <Button Grid.Row="2" Grid.Column="2" Classes="ziffer" Content="5" Click="OnZiffer" />
+    <Button Grid.Row="2" Grid.Column="4" Classes="ziffer" Content="6" Click="OnZiffer" />
+    <Button Grid.Row="4" Grid.Column="0" Classes="ziffer" Content="7" Click="OnZiffer" />
+    <Button Grid.Row="4" Grid.Column="2" Classes="ziffer" Content="8" Click="OnZiffer" />
+    <Button Grid.Row="4" Grid.Column="4" Classes="ziffer" Content="9" Click="OnZiffer" />
+    <Button Grid.Row="6" Grid.Column="0" Classes="ziffer" Content="," AutomationProperties.Name="Komma" Click="OnZiffer" />
+    <Button Grid.Row="6" Grid.Column="2" Grid.ColumnSpan="3" Classes="ziffer" Content="0" Click="OnZiffer" />
+    <Button x:Name="Loeschen" Grid.Row="0" Grid.Column="6" Grid.RowSpan="3" AutomationProperties.Name="Ziffer löschen" Click="OnLoeschen">
+      <PathIcon Width="24" Height="24"
+                Data="F0 M8,5 H21 V19 H8 L2,12 Z M9,7 L4.6,12 L9,17 H19 V7 Z M11.4,8.6 L14,11.2 L16.6,8.6 L17.4,9.4 L14.8,12 L17.4,14.6 L16.6,15.4 L14,12.8 L11.4,15.4 L10.6,14.6 L13.2,12 L10.6,9.4 Z" />
+    </Button>
+    <Button x:Name="Weiter" Grid.Row="4" Grid.Column="6" Grid.RowSpan="3" Classes="signal" Content="WEITER"
+            AutomationProperties.Name="Weiter zum nächsten Feld" Click="OnWeiter" />
+  </Grid>
+</UserControl>

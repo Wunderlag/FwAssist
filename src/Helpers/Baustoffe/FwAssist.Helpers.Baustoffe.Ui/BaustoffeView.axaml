@@ -2,8 +2,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctl="clr-namespace:FwAssist.Ui.Controls;assembly=FwAssist.Ui"
              xmlns:vm="clr-namespace:FwAssist.Helpers.Baustoffe;assembly=FwAssist.Helpers.Baustoffe"
+             xmlns:views="clr-namespace:FwAssist.Ui.Views;assembly=FwAssist.Ui"
              x:Class="FwAssist.Helpers.Baustoffe.Ui.BaustoffeView"
-             x:DataType="vm:BaustoffeViewModel">
+             x:DataType="vm:BaustoffeViewModel"
+             Classes="wide">
   <UserControl.Styles>
     <Style Selector="TextBlock.line">
       <Setter Property="FontSize" Value="{DynamicResource FontSizeLine}" />
@@ -46,6 +48,20 @@
       <Setter Property="TextAlignment" Value="Center" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <Style Selector="ctl|TabGrid.masse">
+      <Setter Property="Columns" Value="2" />
+      <Setter Property="ColumnSpacing" Value="8" />
+      <Setter Property="RowSpacing" Value="12" />
+    </Style>
+    <ContainerQuery Name="rechner" Query="min-width:660">
+      <Style Selector="ctl|TabGrid.masse">
+        <Setter Property="Columns" Value="3" />
+      </Style>
+      <!-- One label on two lines must not put its box lower than the others. -->
+      <Style Selector="ctl|TabGrid.masse > ContentControl">
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+      </Style>
+    </ContainerQuery>
     <Style Selector="Border.swatch">
       <Setter Property="Width" Value="14" />
       <Setter Property="Height" Value="14" />
@@ -71,13 +87,13 @@
     </Border>
 
     <!-- The page is written before the buttons under it, so a screen reader meets it first (#129). -->
-    <Grid RowDefinitions="*,Auto">
-      <ScrollViewer x:Name="Scroller" Grid.Row="0">
-        <!-- Inset on the right so the overlay scroll bar never sits on the right-aligned values. -->
-        <StackPanel Spacing="20" Margin="0,0,8,0">
-
+    <Grid Classes="rechner" RowDefinitions="*,Auto" ColumnDefinitions="*,*"
+          Container.Name="rechner" Container.Sizing="WidthAndHeight">
+      <ScrollViewer x:Name="Scroller" Classes="form">
+      <ctl:Rechnerseite Unten="{Binding #Unten.Bounds.Height}">
+      <ScrollViewer Classes="haelfte" IsVisible="{Binding IsHolz}">
           <!-- HOLZ: the Abbrand-Rechner. The form scrolls, so the keyboard leaves the field visible. -->
-          <StackPanel x:Name="HolzRechner" Spacing="12" IsVisible="{Binding IsHolz}">
+          <StackPanel x:Name="HolzRechner" Spacing="12" Margin="0,0,8,0">
             <StackPanel Spacing="4">
               <TextBlock Classes="overline label" Text="Holz" />
               <!-- A label too long for a third of the row takes a row of its own, never breaking a word. -->
@@ -123,15 +139,21 @@
               <TextBlock x:Name="BrandseitenText" Classes="secondary" TextWrapping="Wrap" Text="{Binding BrandseitenText}" />
             </StackPanel>
 
-            <!-- The measurements of the member side by side, the time in a field of its own below. -->
-            <Grid ColumnDefinitions="*,8,*">
-              <ContentControl Grid.Column="0" Content="{Binding Breite}" />
-              <ContentControl Grid.Column="2" Content="{Binding Hoehe}" />
-            </Grid>
-            <Grid ColumnDefinitions="*,8,*">
-              <ContentControl x:Name="Brenndauer" Grid.Column="0" Content="{Binding Brenndauer}" />
-            </Grid>
+            <!-- The measurements of the member side by side, the time below them, or beside them
+                 where the page is wide. -->
+            <ctl:TabGrid Classes="masse">
+              <ContentControl Content="{Binding Breite}" />
+              <ContentControl Content="{Binding Hoehe}" />
+              <ContentControl x:Name="Brenndauer" Content="{Binding Brenndauer}" />
+            </ctl:TabGrid>
             <TextBlock Classes="secondary" TextWrapping="Wrap" Text="{x:Static vm:BaustoffeViewModel.ZeitHinweis}" />
+          </StackPanel>
+      </ScrollViewer>
+      <Border Classes="ergebnis">
+      <ScrollViewer x:Name="Ergebnis" Classes="haelfte">
+        <!-- Inset on the right so the overlay scroll bar never sits on the right-aligned values. -->
+        <StackPanel Spacing="20" Margin="0,0,8,0">
+          <StackPanel Spacing="12" IsVisible="{Binding IsHolz}">
 
             <StackPanel x:Name="ResultPanel" Spacing="8" IsVisible="{Binding HasResults}">
               <!-- The drawing has no labels, so it keeps its size; the legend beside it wraps. -->
@@ -239,9 +261,13 @@
           </StackPanel>
         </StackPanel>
       </ScrollViewer>
+      </Border>
+      </ctl:Rechnerseite>
+      </ScrollViewer>
 
       <!-- RÜCKGÄNGIG stands above ZURÜCKSETZEN, not in its place: a second tap must not take the reset back (#129). -->
-      <StackPanel Grid.Row="1" Margin="0,12,0,0" Spacing="8" IsVisible="{Binding IsHolz}">
+      <StackPanel x:Name="Unten" Classes="unten" Spacing="8" IsVisible="{Binding IsHolz}">
+        <views:Ziffernfeld />
         <Button x:Name="UndoButton" HorizontalAlignment="Stretch" Content="RÜCKGÄNGIG"
                 Command="{Binding Undo.UndoCommand}" IsVisible="{Binding Undo.CanUndo}" />
         <Button x:Name="ResetButton" HorizontalAlignment="Stretch"

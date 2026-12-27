@@ -86,6 +86,13 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public bool IsHome => ReferenceEquals(Current, Home);
 
+    /// <summary>
+    /// Whether the list of all helpers belongs beside the page, where the screen is wide enough
+    /// for it: beside every helper but one that needs the whole width.
+    /// </summary>
+    [ObservableProperty]
+    private bool _showsHelferliste;
+
     // A helper that runs something only while it is on screen hears when the user comes and leaves.
     partial void OnCurrentChanged(ObservableObject? oldValue, ObservableObject newValue)
     {
@@ -151,6 +158,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         Current = Home;
         Title = HomeTitle;
+        MarkOpen(null);
     }
 
     /// <summary>
@@ -230,6 +238,7 @@ public sealed partial class ShellViewModel : ObservableObject
         _settings.Refresh(atMapPacks);
         Current = _settings;
         Title = SettingsViewModel.PageTitle;
+        MarkOpen(null);
     }
 
     private void OpenAbout()
@@ -238,6 +247,16 @@ public sealed partial class ShellViewModel : ObservableObject
         _about.Refresh();
         Current = _about;
         Title = AboutViewModel.PageTitle;
+        MarkOpen(null);
+    }
+
+    private void MarkOpen(IHelperModule? module)
+    {
+        ShowsHelferliste = module is { NeedsWholeWidth: false };
+        foreach (var tile in Home.Groups.SelectMany(g => g.Tiles))
+        {
+            tile.IsOpen = string.Equals(tile.Id, module?.Id, StringComparison.Ordinal);
+        }
     }
 
     private bool TryShow(string helperId)
@@ -249,6 +268,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
         Current = PageOf(helperId, module);
         Title = module.Title;
+        MarkOpen(module);
         return true;
     }
 

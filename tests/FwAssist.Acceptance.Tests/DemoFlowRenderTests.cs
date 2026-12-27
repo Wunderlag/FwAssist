@@ -1033,7 +1033,7 @@ public class DemoFlowRenderTests
 
         Assert.True(page.IsEinsatz);
         Assert.True(((RadioButton)Named(phone, "EinsatzMode")).IsChecked);
-        Assert.False(Named(phone, "TkzFields").IsVisible);
+        Assert.False(IsShown(phone, "TkzFields"));
         Assert.False(Named(phone, "ResetButton").IsVisible);
         var texts = VisibleTexts(Named(phone, "Abschnitte"));
         foreach (var abschnitt in Strahlenschutzreferenz.Of(Modus.Einsatz))
@@ -1116,8 +1116,8 @@ public class DemoFlowRenderTests
         page.IsStrahlung = true;
         PhoneRender.Settle();
 
-        Assert.False(Named(phone, "TkzHilfe").IsEffectivelyVisible);
-        Assert.False(Named(phone, "RechenwegPanel").IsEffectivelyVisible);
+        Assert.False(IsShown(phone, "TkzHilfe"));
+        Assert.False(IsShown(phone, "RechenwegPanel"));
     }
 
     [AvaloniaFact]
@@ -1386,6 +1386,10 @@ public class DemoFlowRenderTests
 
     private static Control Named(PhoneRender phone, string name) =>
         phone.Window.GetVisualDescendants().OfType<Control>().Single(c => c.Name == name);
+
+    // Also for what a hidden ScrollViewer holds: that is not in the visual tree before it is shown.
+    private static bool IsShown(PhoneRender phone, string name) =>
+        phone.Window.GetVisualDescendants().OfType<Control>().Any(c => c.Name == name && c.IsEffectivelyVisible);
 
     private static List<string> VisibleTexts(Control root) =>
         root.GetVisualDescendants().OfType<TextBlock>()
@@ -2100,14 +2104,22 @@ public class DemoFlowRenderTests
         var upright = (Bar: TopLeft(phone, bar), Reset: TopLeft(phone, reset));
         Assert.True(upright.Reset.Y >= upright.Bar.Y + bar.Bounds.Height, "upright, ZURÜCKSETZEN is under the bar");
 
-        phone.Window.Width = 915;
-        phone.Window.Height = 412;
+        // A small one: from 692 dp on the result stands beside the input, and the bar is gone.
+        phone.Window.Width = 640;
+        phone.Window.Height = 360;
         PhoneRender.Settle();
 
         var sideways = (Bar: TopLeft(phone, bar), Reset: TopLeft(phone, reset));
         Assert.True(Math.Abs(sideways.Reset.Y - sideways.Bar.Y) <= 1.0, $"the bar is at {sideways.Bar.Y}, ZURÜCKSETZEN at {sideways.Reset.Y}");
         Assert.True(sideways.Reset.X >= sideways.Bar.X + bar.Bounds.Width, "ZURÜCKSETZEN is right of the bar");
         Assert.True(reset.Bounds.Height >= 48, $"ZURÜCKSETZEN is {reset.Bounds.Height} high");
+
+        phone.Window.Width = 915;
+        phone.Window.Height = 412;
+        PhoneRender.Settle();
+
+        Assert.False(bar.IsEffectivelyVisible);
+        Assert.True(Named(phone, "ResultPanel").IsEffectivelyVisible);
 
         static Point TopLeft(PhoneRender phone, Control control) =>
             control.TranslatePoint(default, phone.Window) ?? new Point(double.NaN, double.NaN);

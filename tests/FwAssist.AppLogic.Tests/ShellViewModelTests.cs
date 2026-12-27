@@ -28,6 +28,66 @@ public class ShellViewModelTests
         Assert.Equal(["Stoppuhr", "Anderes"], shell.Home.Groups.SelectMany(g => g.Tiles).Select(t => t.Title));
     }
 
+    private static IEnumerable<string> ListNames(ShellViewModel shell) =>
+        shell.Home.Groups.SelectMany(g => g.Tiles).Select(t => t.ListName);
+
+    [Fact]
+    public void The_list_of_helpers_stands_beside_a_helper_and_marks_the_open_one()
+    {
+        var shell = Shell();
+        Assert.False(shell.ShowsHelferliste);
+
+        shell.Open("stoppuhr");
+        Assert.True(shell.ShowsHelferliste);
+        Assert.Equal(["Stoppuhr, geöffnet", "Anderes"], ListNames(shell));
+
+        shell.OpenFromLauncher("other");
+        Assert.True(shell.ShowsHelferliste);
+        Assert.Equal(["Stoppuhr", "Anderes, geöffnet"], ListNames(shell));
+    }
+
+    [Theory]
+    [InlineData("home")]
+    [InlineData("einstellungen")]
+    [InlineData("info")]
+    public void Leaving_a_helper_takes_the_list_and_the_mark_away(string page)
+    {
+        var shell = Shell();
+        shell.Open("stoppuhr");
+
+        switch (page)
+        {
+            case "einstellungen":
+                shell.Home.OpenSettingsCommand.Execute(null);
+                break;
+            case "info":
+                shell.Home.OpenAboutCommand.Execute(null);
+                break;
+            default:
+                shell.GoHome();
+                break;
+        }
+
+        Assert.False(shell.ShowsHelferliste);
+        Assert.Equal(["Stoppuhr", "Anderes"], ListNames(shell));
+    }
+
+    [Fact]
+    public void A_helper_that_needs_the_whole_width_gets_no_list_beside_it()
+    {
+        var shell = new ShellViewModel(
+            [_stoppuhr, new TestModule("karte", "Karte") { NeedsWholeWidth = true }],
+            new HelperServices(new FakeTimeProvider(), new ManualTicker()),
+            new FakeLauncherIcons(),
+            new FakeExternalLinks(),
+            "1.2.3");
+
+        shell.Open("karte");
+
+        Assert.False(shell.ShowsHelferliste);
+        Assert.Equal(["Stoppuhr", "Karte, geöffnet"], ListNames(shell));
+    }
+
     [Fact]
     public void Moving_a_helper_in_einstellungen_reorders_the_overview_at_once()
     {

@@ -2,8 +2,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctl="clr-namespace:FwAssist.Ui.Controls;assembly=FwAssist.Ui"
              xmlns:vm="clr-namespace:FwAssist.Helpers.Sandsack;assembly=FwAssist.Helpers.Sandsack"
+             xmlns:views="clr-namespace:FwAssist.Ui.Views;assembly=FwAssist.Ui"
              x:Class="FwAssist.Helpers.Sandsack.Ui.SandsackView"
-             x:DataType="vm:SandsackViewModel">
+             x:DataType="vm:SandsackViewModel"
+             Classes="wide">
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -72,7 +74,7 @@
 
   <!-- The tabs sit at the top, under the title bar, as in every helper with pages (#100). The page is
        written before the buttons under it, so a screen reader meets it first (#129). -->
-  <Grid Margin="16" RowDefinitions="Auto,*,Auto">
+  <Grid Margin="16" RowDefinitions="Auto,*">
     <Border x:Name="Tabs" Grid.Row="0" Classes="tabs">
       <ctl:TabGrid Columns="2">
         <RadioButton x:Name="RechnerTab" Classes="tab" GroupName="Seite" Content="RECHNER"
@@ -83,12 +85,21 @@
     </Border>
 
     <!-- RECHNER. A form scrolls, so the soft keyboard leaves the field being typed into visible. -->
-    <ScrollViewer x:Name="Form" Grid.Row="1" IsVisible="{Binding IsRechner}">
+    <Grid Grid.Row="1" Classes="rechner" RowDefinitions="*,Auto" ColumnDefinitions="*,*"
+          Container.Name="rechner" Container.Sizing="WidthAndHeight" IsVisible="{Binding IsRechner}">
+    <ScrollViewer x:Name="Form" Classes="form">
+      <ctl:Rechnerseite Unten="{Binding #Unten.Bounds.Height}">
+      <ScrollViewer Classes="haelfte">
       <StackPanel Spacing="12">
         <ContentControl Content="{Binding Laenge}" />
         <ContentControl Content="{Binding Hoehe}" />
         <ContentControl Content="{Binding Helfer}" />
 
+      </StackPanel>
+      </ScrollViewer>
+      <Border Classes="ergebnis">
+      <ScrollViewer Classes="haelfte">
+      <StackPanel Spacing="12">
         <!-- Inset on the right so the overlay scroll bar, now that the explanation makes the page scroll,
              never sits on the right-aligned values. -->
         <StackPanel x:Name="ResultPanel" Spacing="4" Margin="0,0,8,0" IsVisible="{Binding HasResults}">
@@ -127,13 +138,25 @@
         <TextBlock Classes="secondary" TextWrapping="Wrap"
                    Text="{x:Static vm:SandsackViewModel.Quellen}" />
       </StackPanel>
+      </ScrollViewer>
+      </Border>
+      </ctl:Rechnerseite>
     </ScrollViewer>
+    <!-- RÜCKGÄNGIG stands above ZURÜCKSETZEN, not in its place: a second tap must not take the reset back (#129). -->
+    <StackPanel x:Name="Unten" Classes="unten" Spacing="8">
+      <views:Ziffernfeld />
+      <Button x:Name="UndoButton" HorizontalAlignment="Stretch" Content="RÜCKGÄNGIG"
+              Command="{Binding Undo.UndoCommand}" IsVisible="{Binding Undo.CanUndo}" />
+      <Button x:Name="ResetButton" HorizontalAlignment="Stretch"
+              Content="ZURÜCKSETZEN" Command="{Binding ResetCommand}" />
+    </StackPanel>
+    </Grid>
 
     <!-- DEICHVERTEIDIGUNG: the rest of the Taschenkarte, in six sections that start folded, so the
          tab opens as a short index. Each heading folds its section, as on the home screen (#83).
          A drawing grows with the text size and scrolls sideways once it is wider than the page:
          its labels cannot grow on their own (#129). -->
-    <ScrollViewer x:Name="Deich" Grid.Row="1" IsVisible="{Binding IsDeichverteidigung}">
+    <ScrollViewer x:Name="Deich" Grid.Row="1" MaxWidth="{StaticResource ContentMaxWidth}" IsVisible="{Binding IsDeichverteidigung}">
       <StackPanel Margin="0,0,8,0">
         <TextBlock Classes="line secondary" Margin="0,0,0,8" Text="{x:Static vm:Deichverteidigung.Einleitung}" />
 
@@ -540,13 +563,5 @@
         </StackPanel>
       </StackPanel>
     </ScrollViewer>
-
-    <!-- RÜCKGÄNGIG stands above ZURÜCKSETZEN, not in its place: a second tap must not take the reset back (#129). -->
-    <StackPanel Grid.Row="2" Margin="0,12,0,0" Spacing="8" IsVisible="{Binding IsRechner}">
-      <Button x:Name="UndoButton" HorizontalAlignment="Stretch" Content="RÜCKGÄNGIG"
-              Command="{Binding Undo.UndoCommand}" IsVisible="{Binding Undo.CanUndo}" />
-      <Button x:Name="ResetButton" HorizontalAlignment="Stretch"
-              Content="ZURÜCKSETZEN" Command="{Binding ResetCommand}" />
-    </StackPanel>
   </Grid>
 </UserControl>

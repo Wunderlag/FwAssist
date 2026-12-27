@@ -18,6 +18,8 @@ internal sealed class TestModule(string id, string title, HelperCategory? catego
 
     public HelperCategory Category => category ?? HelperCategory.Allgemein;
 
+    public bool NeedsWholeWidth { get; init; }
+
     public string IconPathData => "M0,0 H24 V24 H0 Z";
 
     public ObservableObject CreateViewModel(HelperServices services)
